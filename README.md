@@ -124,6 +124,36 @@ Requires Home Assistant 2026.11 or newer.
 
 Only one instance is supported — it watches the whole Home Assistant instance.
 
+## Health groups
+
+The domain scan answers *what is unavailable*. A health group answers *is this integration doing its job*: you pick a few entities of one integration entry that really matter, and a threshold. A hub can keep its climate entities while all of its comfort-temperature sensors are gone — 9 of 152 entities, far below the 50 % that stage 2 needs, yet the part that counts is down.
+
+**Configure → Health groups → Add group**:
+
+| Setting | Notes |
+|---|---|
+| Group ID | Stable, lowercase (`comfort`), can't be changed later; also the sensor's unique ID |
+| Integration entry | The config entry the members belong to — and the one that gets reloaded |
+| Members | Explicit entities of that entry. Stored by registry ID, so renaming an entity keeps the group. Disabled entities don't count either way |
+| Threshold | Number of members (`3` = 3 of 9) or percent, inclusive. Impossible thresholds are rejected |
+| Mode | **Report only** (default) or **Report and recover** |
+| Hub guard | Group reloads still need the stage 2 share of the whole entry, unless *Ignore the hub guard* is ticked |
+| Failure states | `unavailable` always counts. `unknown`, missing entities, stale readings (no report for X seconds — a value that keeps being confirmed unchanged is *not* stale) and values outside optional bounds count only when switched on. `0` is a valid bound and reading |
+
+Each group gets a sensor (`healthy` / `degraded` / `failed` / `starting`) with `selected`, `affected`, `threshold`, `reason`, the failing members with their reason, `phase`, `attempts`, `next_check`, `last_outcome` and `blocked` (why a due reload waits: `report_only`, `hub_guard`, `offline`, `reconnecting`, `cooldown`, `reload_running`, `queued`, `entry_unavailable`). The card lists groups below the domains.
+
+**Recovery** (groups in recover mode, *Configure → Health groups → Group recovery and connectivity*): one incident per integration entry, shared by all its groups and the legacy stage 2, which leaves the entry alone while the incident runs.
+
+| Setting | Default | Notes |
+|---|---|---|
+| Wait before the first reload | 600 s | Recovered in the meantime = no reload |
+| Verify after a reload | 120 s | Re-evaluates the groups that triggered: *recovered*, *partial* (below threshold, not all back) or *failed* |
+| Wait before the next reload | 600 s | |
+| Reload attempts | 2 | Counted and saved **before** each reload: restarts and failing reloads don't give attempts back. Afterwards one alert (persistent notification and notify service), never on success, not repeated after a restart |
+| Stable time before re-arming | 600 s | After recovery or the alert, the groups must stay below threshold this long before a new incident can start. Failing again inside it continues the old incident |
+| Additional check times | – | `HH:MM` local time, e.g. `05:30` right before a heating schedule |
+| Connectivity sensor | – | A binary sensor (e.g. the router's WAN connection). While it is off, or on for less than the stable time (300 s), automatic reloads (groups and stage 2) wait **without using attempts**. *Cloud* scope (default) holds back only integrations that aren't `local_*`; *All* holds back every integration. *Max reloads per check* bounds the queue after reconnecting |
+
 ## Notifications
 
 *Report per* (Configure → Notifications) decides what the persistent notification and the notify service report. Example: a dead Shelly with entities in `light` and `switch`, a hall lamp that is off at the wall, a plug whose relay is gone while its LED still works, and a template light without a device.
@@ -195,9 +225,10 @@ Every recovery operation is announced on the Home Assistant event bus, so recove
 
 | Event | When | Data |
 |---|---|---|
-| `entity_watchguard_recovery_attempt` | A recovery operation actually ran: one stage 1 `update_entity` call (covering all its entities), or one stage 2 config entry reload. Skipped operations (push integration, cooldown, hub threshold, entry not loaded) fire nothing | `operation_id`, `stage` (1/2), `trigger` (`automatic`/`manual`), `timestamp`, `entity_ids`, `config_entry_id`, `config_entry_title`, `integration_domain` (stage 2 only, otherwise `null`), `integration_domains` (integrations of the affected entities), `watchguard_entry_id` |
+| `entity_watchguard_recovery_attempt` | A recovery operation actually ran: one stage 1 `update_entity` call (covering all its entities), or one stage 2 config entry reload. Skipped operations (push integration, cooldown, hub threshold, entry not loaded) fire nothing | `operation_id`, `stage` (1/2), `trigger` (`automatic`/`manual`/`group`), `timestamp`, `entity_ids`, `config_entry_id`, `config_entry_title`, `integration_domain` (stage 2 only, otherwise `null`), `integration_domains` (integrations of the affected entities), `group_ids` (group reloads only), `watchguard_entry_id` |
 | `entity_watchguard_recovery_result` | A stage 2 reload finished. Stage 1 has no result: `update_entity` is fire-and-forget | `operation_id`, `stage`, `trigger`, `timestamp`, `config_entry_id`, `config_entry_title`, `integration_domain`, `result` (`success`/`failed`), `error`, `watchguard_entry_id` |
 | `entity_watchguard_entity_recovered` | An entity Watchguard ran at least one operation for is available again (not fired for entities that came back on their own, or were removed or excluded) | `entity_id`, `name`, `unavailable_since`, `timestamp`, `duration_seconds`, `attempts`, `stages` (stages that actually ran), `operation_ids`, `last_operation_id`, `watchguard_entry_id` |
+| `entity_watchguard_group_incident` | A group incident changed: `detected`, `attempt`, `blocked`, `verified`, `exhausted`, `self_healed`, `rearmed`, `cancelled` (the `event` field) | `event`, `timestamp`, `config_entry_id`, `config_entry_title`, `integration_domain`, `group_ids`, `phase`, `attempts`, `max_attempts`, `outcome` (`recovered`/`partial`/`failed`/`self_healed`), `blocked`, `error`, `failing` (entity → reason), `watchguard_entry_id` |
 
 `operation_id` ties an attempt to its result and to the entities that came back after it. `trigger` is `manual` for the *Recover now* button and the `recover_now` service.
 
