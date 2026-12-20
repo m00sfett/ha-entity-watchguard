@@ -62,6 +62,7 @@ async def test_options_menu_steps(hass, setup_watchguard):
         "domains",
         "timing",
         "recovery",
+        "groups",
         "exceptions",
         "notifications",
     }

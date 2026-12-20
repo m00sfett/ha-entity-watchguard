@@ -124,6 +124,36 @@ Voraussetzung: Home Assistant 2026.11 oder neuer.
 
 Es wird nur eine Instanz unterstützt — sie überwacht die gesamte Home-Assistant-Instanz.
 
+## Gesundheitsgruppen
+
+Der Domain-Scan beantwortet *was ist nicht verfügbar*. Eine Gesundheitsgruppe beantwortet *tut diese Integration ihren Job*: Man wählt einige Entities eines Integrationseintrags, auf die es ankommt, und eine Schwelle. Ein Hub kann seine Thermostate behalten, während alle Komforttemperatur-Sensoren weg sind — 9 von 152 Entities, weit unter den 50 %, die Stufe 2 braucht, und doch ist genau der wichtige Teil ausgefallen.
+
+**Konfigurieren → Gesundheitsgruppen → Gruppe hinzufügen**:
+
+| Einstellung | Hinweise |
+|---|---|
+| Gruppen-ID | Stabil, klein geschrieben (`comfort`), später nicht änderbar; zugleich die Unique ID des Sensors |
+| Integrationseintrag | Der Eintrag, zu dem die Mitglieder gehören — und der neu geladen wird |
+| Mitglieder | Ausdrücklich gewählte Entities dieses Eintrags. Gespeichert per Registry-ID, eine Umbenennung behält die Gruppe. Deaktivierte Entities zählen in keine Richtung |
+| Schwelle | Anzahl Mitglieder (`3` = 3 von 9) oder Prozent, jeweils einschließlich. Unerreichbare Schwellen werden abgelehnt |
+| Modus | **Nur melden** (Standard) oder **Melden und wiederherstellen** |
+| Hub-Schutz | Auch Gruppen-Neuladen braucht den Stufe-2-Anteil am ganzen Eintrag, außer *Hub-Schutz übergehen* ist gesetzt |
+| Ausfallarten | `unavailable` zählt immer. `unknown`, fehlende Entities, veraltete Werte (seit X Sekunden keine Meldung — ein Wert, der unverändert immer wieder bestätigt wird, ist *nicht* veraltet) und Werte außerhalb optionaler Grenzen zählen nur, wenn eingeschaltet. `0` ist eine gültige Grenze und ein gültiger Wert |
+
+Jede Gruppe bekommt einen Sensor (`healthy` / `degraded` / `failed` / `starting`) mit `selected`, `affected`, `threshold`, `reason`, den ausgefallenen Mitgliedern samt Grund, `phase`, `attempts`, `next_check`, `last_outcome` und `blocked` (warum ein fälliges Neuladen wartet: `report_only`, `hub_guard`, `offline`, `reconnecting`, `cooldown`, `reload_running`, `queued`, `entry_unavailable`). Die Karte listet Gruppen unter den Domains.
+
+**Wiederherstellung** (Gruppen im Modus Wiederherstellen, *Konfigurieren → Gesundheitsgruppen → Gruppen-Wiederherstellung und Verbindung*): ein Vorfall pro Integrationseintrag, gemeinsam für alle seine Gruppen und die bisherige Stufe 2, die den Eintrag in Ruhe lässt, solange der Vorfall läuft.
+
+| Einstellung | Standard | Hinweise |
+|---|---|---|
+| Warten vor dem ersten Neuladen | 600 s | Zwischendurch erholt = kein Neuladen |
+| Prüfen nach dem Neuladen | 120 s | Bewertet die auslösenden Gruppen neu: *erholt*, *teilweise* (unter der Schwelle, nicht alle zurück) oder *nicht erholt* |
+| Warten vor dem nächsten Neuladen | 600 s | |
+| Neuladeversuche | 2 | Gezählt und gespeichert **vor** jedem Neuladen: Neustarts und fehlgeschlagene Neuladevorgänge geben keine Versuche zurück. Danach ein Alarm (dauerhafte Benachrichtigung und Notify-Dienst), nie bei Erfolg, nach einem Neustart nicht wiederholt |
+| Stabilzeit bis zur Wiederfreigabe | 600 s | Nach Erholung oder Alarm müssen die Gruppen so lange unter der Schwelle bleiben, bevor ein neuer Vorfall beginnen kann. Erneutes Ausfallen in dieser Zeit setzt den alten Vorfall fort |
+| Zusätzliche Prüfzeiten | – | `HH:MM` Ortszeit, z. B. `05:30` kurz vor einem Heizplan |
+| Verbindungssensor | – | Ein Binärsensor (z. B. die WAN-Verbindung des Routers). Solange er aus ist oder kürzer als die Stabilzeit (300 s) an, warten automatische Neuladevorgänge (Gruppen und Stufe 2), **ohne Versuche zu verbrauchen**. Bereich *Cloud* (Standard) hält nur Integrationen zurück, die nicht `local_*` sind; *Alle* hält jede Integration zurück. *Maximale Neuladevorgänge pro Prüfung* begrenzt die Warteschlange nach dem Wiederverbinden |
+
 ## Benachrichtigungen
 
 *Melden pro* (Konfigurieren → Benachrichtigungen) legt fest, was die persistente Benachrichtigung und der Notify-Dienst melden. Beispiel: ein toter Shelly mit Entities in `light` und `switch`, eine Flurlampe, die am Schalter aus ist, eine Steckdose, deren Relais weg ist, während ihre LED noch läuft, und ein Template-Licht ohne Gerät.
@@ -195,9 +225,10 @@ Jede Wiederherstellungsaktion wird auf dem Event-Bus von Home Assistant gemeldet
 
 | Event | Wann | Daten |
 |---|---|---|
-| `entity_watchguard_recovery_attempt` | Eine Wiederherstellung wurde tatsächlich ausgeführt: ein `update_entity`-Aufruf der Stufe 1 (für alle betroffenen Entities) oder ein Config-Entry-Reload der Stufe 2. Übersprungene Aktionen (Push-Integration, Abkühlzeit, Hub-Schwelle, Eintrag nicht geladen) lösen nichts aus | `operation_id`, `stage` (1/2), `trigger` (`automatic`/`manual`), `timestamp`, `entity_ids`, `config_entry_id`, `config_entry_title`, `integration_domain` (nur Stufe 2, sonst `null`), `integration_domains` (Integrationen der betroffenen Entities), `watchguard_entry_id` |
+| `entity_watchguard_recovery_attempt` | Eine Wiederherstellung wurde tatsächlich ausgeführt: ein `update_entity`-Aufruf der Stufe 1 (für alle betroffenen Entities) oder ein Config-Entry-Reload der Stufe 2. Übersprungene Aktionen (Push-Integration, Abkühlzeit, Hub-Schwelle, Eintrag nicht geladen) lösen nichts aus | `operation_id`, `stage` (1/2), `trigger` (`automatic`/`manual`/`group`), `timestamp`, `entity_ids`, `config_entry_id`, `config_entry_title`, `integration_domain` (nur Stufe 2, sonst `null`), `integration_domains` (Integrationen der betroffenen Entities), `group_ids` (nur Gruppen-Neuladen), `watchguard_entry_id` |
 | `entity_watchguard_recovery_result` | Ein Reload der Stufe 2 ist fertig. Stufe 1 hat kein Ergebnis, `update_entity` wird ohne Rückmeldung abgeschickt | `operation_id`, `stage`, `trigger`, `timestamp`, `config_entry_id`, `config_entry_title`, `integration_domain`, `result` (`success`/`failed`), `error`, `watchguard_entry_id` |
 | `entity_watchguard_entity_recovered` | Eine Entity, für die Watchguard mindestens eine Aktion ausgeführt hat, ist wieder verfügbar (nicht bei Entities, die von selbst zurückkamen, entfernt oder ausgeschlossen wurden) | `entity_id`, `name`, `unavailable_since`, `timestamp`, `duration_seconds`, `attempts`, `stages` (tatsächlich ausgeführte Stufen), `operation_ids`, `last_operation_id`, `watchguard_entry_id` |
+| `entity_watchguard_group_incident` | Ein Gruppenvorfall hat sich geändert: `detected`, `attempt`, `blocked`, `verified`, `relapsed`, `exhausted`, `self_healed`, `rearmed`, `cancelled` (Feld `event`) | `event`, `timestamp`, `config_entry_id`, `config_entry_title`, `integration_domain`, `group_ids`, `phase`, `attempts`, `max_attempts`, `outcome` (`recovered`/`partial`/`failed`/`self_healed`), `blocked`, `error`, `failing` (Entity → Grund), `watchguard_entry_id` |
 
 `operation_id` verbindet einen Versuch mit seinem Ergebnis und mit den Entities, die danach zurückkamen. `trigger` ist `manual` beim Button *Jetzt wiederherstellen* und beim Dienst `recover_now`.
 

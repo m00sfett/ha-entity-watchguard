@@ -1,10 +1,14 @@
 """Shared fixtures for Entity Watchguard tests."""
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import timedelta
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.helpers import entity_registry as er
 
 from custom_components.entity_watchguard.const import (
     CONF_CHECK_INTERVAL,
@@ -65,6 +69,46 @@ def setup_watchguard(hass, make_entry):
         return entry, hass.data[DOMAIN][entry.entry_id]
 
     return _setup
+
+
+@dataclass
+class Hub:
+    """A synthetic hub-style config entry: many entities, a few that matter."""
+
+    entry: MockConfigEntry
+    selected: list[str]
+    others: list[str]
+
+    @property
+    def all(self) -> list[str]:
+        return self.selected + self.others
+
+
+def make_hub(hass, *, domain: str = "demo_hub") -> Hub:
+    """152 enabled entities (82 sensor, 60 binary_sensor, 10 climate), nine selected.
+
+    Modelled on a real partial outage of a thermostat hub: the climate entities
+    stayed available while a whole family of secondary sensors did not. The
+    nine selected sensors stand for the readings that actually matter.
+    No live data — names and counts only.
+    """
+    entry = MockConfigEntry(domain=domain, title="Synthetic hub")
+    entry.add_to_hass(hass)
+    entry.mock_state(hass, ConfigEntryState.LOADED)
+    registry = er.async_get(hass)
+
+    def add(entity_domain: str, object_id: str, state: str) -> str:
+        entity_id = registry.async_get_or_create(
+            entity_domain, domain, object_id, config_entry=entry, suggested_object_id=object_id
+        ).entity_id
+        hass.states.async_set(entity_id, state)
+        return entity_id
+
+    selected = [add("sensor", f"hub_trv_{index}_comfort", "21.0") for index in range(9)]
+    others = [add("sensor", f"hub_value_{index}", "1") for index in range(73)]
+    others += [add("binary_sensor", f"hub_flag_{index}", "off") for index in range(60)]
+    others += [add("climate", f"hub_trv_{index}", "heat") for index in range(10)]
+    return Hub(entry=entry, selected=selected, others=others)
 
 
 def backdate(coordinator: WatchguardCoordinator, seconds: int) -> None:

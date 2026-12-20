@@ -1,8 +1,17 @@
 name: Card
 
 on:
-  push:
   pull_request:
+    paths:
+      - "custom_components/entity_watchguard/www/**"
+      - "custom_components/entity_watchguard/manifest.json"
+      - "tests/card/**"
+      - ".github/workflows/card.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   smoke:

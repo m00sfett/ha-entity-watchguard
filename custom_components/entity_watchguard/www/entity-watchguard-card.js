@@ -8,7 +8,7 @@
  */
 
 // Kept equal to manifest.json's "version" — tests/card/smoke.js enforces it.
-const CARD_VERSION = "1.7.0";
+const CARD_VERSION = "1.8.0";
 // The custom element tag — note the dashes. The integration domain
 // (entity_watchguard) is not a valid custom element name.
 const CARD_TAG = "entity-watchguard-card";
@@ -44,6 +44,35 @@ const STRINGS = {
       failed: "Fehlgeschlagen",
       noSensors: "Keine Entity-Watchguard-Sensoren gefunden.",
       more: (n) => `… und ${n} weitere`,
+      groups: "Gruppen",
+      threshold: "Schwelle",
+      nextCheck: "nächste Prüfung",
+      health: { starting: "startet", healthy: "gesund", degraded: "beeinträchtigt", failed: "gestört" },
+      phase: {
+        grace: "wartet auf Selbstheilung",
+        verifying: "prüft nach Neuladen",
+        retry_wait: "wartet auf nächsten Versuch",
+        exhausted: "Versuche ausgeschöpft",
+        rearming: "wartet auf stabile Erholung",
+      },
+      blocked: {
+        report_only: "nur Melden",
+        offline: "Verbindung getrennt",
+        reconnecting: "Verbindung noch nicht stabil",
+        hub_guard: "Hub-Schutz",
+        reload_running: "Neuladen läuft",
+        cooldown: "gerade erst neu geladen",
+        queued: "in der Warteschlange",
+        entry_unavailable: "Eintrag nicht ladebereit",
+      },
+      outcome: {
+        recovered: "erholt", partial: "teilweise erholt", failed: "nicht erholt", self_healed: "selbst erholt",
+      },
+      reason: {
+        unavailable: "nicht verfügbar", unknown: "unbekannt", missing: "fehlt",
+        stale: "veraltet", out_of_range: "unplausibel", not_numeric: "keine Zahl",
+      },
+      disabled: (n) => `${n} deaktiviert`,
     },
   en: {
       title: "Entity Watchguard",
@@ -62,6 +91,35 @@ const STRINGS = {
       failed: "Failed",
       noSensors: "No Entity Watchguard sensors found.",
       more: (n) => `… and ${n} more`,
+      groups: "Groups",
+      threshold: "threshold",
+      nextCheck: "next check",
+      health: { starting: "starting", healthy: "healthy", degraded: "degraded", failed: "failed" },
+      phase: {
+        grace: "waiting for self-healing",
+        verifying: "verifying after reload",
+        retry_wait: "waiting for the next attempt",
+        exhausted: "attempts used up",
+        rearming: "waiting for a stable recovery",
+      },
+      blocked: {
+        report_only: "report only",
+        offline: "connection down",
+        reconnecting: "connection not stable yet",
+        hub_guard: "hub guard",
+        reload_running: "reload running",
+        cooldown: "just reloaded",
+        queued: "queued",
+        entry_unavailable: "entry not ready",
+      },
+      outcome: {
+        recovered: "recovered", partial: "partly recovered", failed: "not recovered", self_healed: "recovered on its own",
+      },
+      reason: {
+        unavailable: "unavailable", unknown: "unknown", missing: "missing",
+        stale: "stale", out_of_range: "implausible", not_numeric: "not a number",
+      },
+      disabled: (n) => `${n} disabled`,
   },
 };
 
@@ -152,6 +210,7 @@ class EntityWatchguardCard extends HTMLElement {
   setConfig(config) {
     this._config = {
       show_ok_domains: true,
+      show_groups: true,
       show_buttons: true,
       allow_ignore: true,
       ignore_label: "offline",
@@ -197,6 +256,46 @@ class EntityWatchguardCard extends HTMLElement {
         truncated: state.attributes.truncated,
       }))
       .sort((a, b) => b.count - a.count || a.domain.localeCompare(b.domain));
+  }
+
+  // Health group sensors: plain sensors of this integration that
+  // carry a `group_id` attribute. Absent groups leave the card as it was.
+  _groups() {
+    if (!this._hass) return [];
+    return Object.values(this._hass.states)
+      .filter(
+        (state) =>
+          state.entity_id.startsWith("sensor.") &&
+          belongsToIntegration(this._hass, state.entity_id) &&
+          state.attributes.group_id !== undefined
+      )
+      .map((state) => ({
+        entityId: state.entity_id,
+        key: `group:${state.attributes.group_id}`,
+        name: state.attributes.friendly_name || state.attributes.group_id,
+        health: state.state,
+        ...state.attributes,
+      }))
+      .sort((a, b) => b.affected - a.affected || String(a.name).localeCompare(String(b.name)));
+  }
+
+  _groupMeta(group, T, german) {
+    const parts = [
+      `${group.affected}/${group.selected} · ${T.threshold} ${group.threshold}${
+        group.threshold_type === "percent" ? " %" : ""
+      }`,
+    ];
+    if (group.phase && group.phase !== "idle") {
+      parts.push(T.phase[group.phase] || group.phase);
+      if (group.attempts || group.phase !== "grace") {
+        parts.push(`${group.attempts}/${group.max_attempts} ${T.attempts}`);
+      }
+      if (group.next_check) parts.push(`${T.nextCheck} ${timeOfDay(group.next_check, german)}`);
+    }
+    if (group.blocked) parts.push(T.blocked[group.blocked] || group.blocked);
+    if (group.last_outcome) parts.push(T.outcome[group.last_outcome] || group.last_outcome);
+    if (group.disabled_members?.length) parts.push(T.disabled(group.disabled_members.length));
+    return parts.join(" · ");
   }
 
   _button(suffix) {
@@ -310,6 +409,7 @@ class EntityWatchguardCard extends HTMLElement {
     const visible = this._config.show_ok_domains
       ? sensors
       : sensors.filter((sensor) => sensor.count > 0);
+    const groups = this._config.show_groups ? this._groups() : [];
 
     // `hass` is set again on *any* state change in the system, several times a
     // second on a busy install, and each render replaced the card's whole
@@ -323,6 +423,7 @@ class EntityWatchguardCard extends HTMLElement {
       this._config,
       german,
       visible,
+      groups,
       [...this._expanded].sort(),
       [...this._flash],
       this._bannerText,
@@ -398,6 +499,38 @@ class EntityWatchguardCard extends HTMLElement {
       html += `</div>`;
     }
 
+    if (groups.length) html += `<div class="section">${T.groups}</div>`;
+    for (const group of groups) {
+      const open = this._expanded.has(group.key);
+      const bad = group.health === "failed" ? "bad" : group.health === "degraded" ? "warn" : "";
+      html += `
+        <div class="row ${bad}" data-domain="${esc(group.key)}">
+          <ha-icon class="chevron" icon="${
+            group.affected ? (open ? "mdi:chevron-down" : "mdi:chevron-right") : "mdi:minus"
+          }"></ha-icon>
+          <ha-icon class="domain-icon" icon="mdi:heart-pulse"></ha-icon>
+          <div class="domain">
+            <div class="name-text" title="${esc(group.name)}">${esc(group.name)}</div>
+            <div class="meta">${esc(this._groupMeta(group, T, german))}</div>
+          </div>
+          <div class="badge ${bad || "good"}">${esc(T.health[group.health] || group.health)}</div>
+        </div>`;
+      if (!open || !group.affected) continue;
+      html += `<div class="details">`;
+      for (const item of group.failing || []) {
+        html += `
+          <div class="detail">
+            <div class="detail-main" data-entity="${esc(item.entity_id)}">
+              <div class="meta" title="${esc(item.entity_id)}">
+                ${esc(item.entity_id)} – ${esc(T.reason[item.reason] || item.reason)}
+              </div>
+            </div>
+          </div>`;
+      }
+      if (group.last_error) html += `<div class="note">${esc(group.last_error)}</div>`;
+      html += `</div>`;
+    }
+
     if (this._bannerText) {
       html += `<div class="banner">${esc(this._bannerText)}</div>`;
     }
@@ -462,6 +595,11 @@ EntityWatchguardCard.styles = `
     background: var(--secondary-background-color);
   }
   .badge.bad { background: var(--error-color, #db4437); color: #fff; }
+  .badge.warn { background: var(--warning-color, #ffa600); color: #fff; }
+  .section {
+    font-size: .8rem; color: var(--secondary-text-color);
+    padding: 10px 8px 2px; border-top: 1px solid var(--divider-color); margin-top: 6px;
+  }
   .details { padding: 0 8px 4px 36px; }
   .detail { display: flex; align-items: center; gap: 4px; }
   .detail-main { flex: 1; min-width: 0; padding: 4px 0; cursor: pointer; }
@@ -554,11 +692,11 @@ class EntityWatchguardCardEditor extends HTMLElement {
       <div class="ewg-form">
         <label class="ewg-field">
           <span>${DE ? "Titel" : "Title"}</span>
-          <input type="text" id="title" value="${conf.title ?? T.title}">
+          <input type="text" id="title" value="${esc(conf.title ?? T.title)}">
         </label>
         <label class="ewg-field">
           <span>${DE ? "Label zum Ignorieren" : "Label used for ignoring"}</span>
-          <input type="text" id="ignore_label" value="${conf.ignore_label ?? "offline"}">
+          <input type="text" id="ignore_label" value="${esc(conf.ignore_label ?? "offline")}">
         </label>
         <label class="ewg-field">
           <span>${DE ? "Sprache" : "Language"}</span>
@@ -571,6 +709,7 @@ class EntityWatchguardCardEditor extends HTMLElement {
           </select>
         </label>
         ${check("show_ok_domains", DE ? "Saubere Domains anzeigen" : "Show clean domains")}
+        ${check("show_groups", DE ? "Gesundheitsgruppen anzeigen" : "Show health groups")}
         ${check("show_buttons", DE ? "Buttons anzeigen" : "Show buttons")}
         ${check("allow_ignore", DE ? "Ignorieren erlauben" : "Allow ignoring")}
       </div>`;

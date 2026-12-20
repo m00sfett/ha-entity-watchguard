@@ -14,7 +14,17 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, MAX_LISTED
+from .const import (
+    BLOCK_REPORT_ONLY,
+    CONF_GROUP_MAX_ATTEMPTS,
+    DOMAIN,
+    GROUP_NAME,
+    HEALTH_STATES,
+    MAX_LISTED,
+    MODE_RECOVER,
+    MODE_REPORT,
+    PHASE_IDLE,
+)
 from .coordinator import DeviceReport, DomainReport, WatchguardCoordinator
 from .entity import WatchguardEntity, pretty_domain
 
@@ -33,6 +43,10 @@ async def async_setup_entry(
             *(
                 WatchguardDomainCountSensor(coordinator, entry, domain)
                 for domain in coordinator.monitored_domains
+            ),
+            *(
+                WatchguardGroupSensor(coordinator, entry, group_id)
+                for group_id in coordinator.groups
             ),
         ]
     )
@@ -164,3 +178,76 @@ class WatchguardLastRecoverySensor(WatchguardEntity, SensorEntity):
     @property
     def native_value(self) -> datetime | None:
         return self.coordinator.last_recovery
+
+
+class WatchguardGroupSensor(WatchguardEntity, SensorEntity):
+    """Health of one group, with what its incident is doing and why.
+
+    State is healthy / degraded / failed / starting. The attributes carry the
+    numbers behind it (affected of selected, threshold) and the recovery
+    status: phase, attempts, next check, and the reason a due reload waits.
+    """
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = HEALTH_STATES
+    _attr_icon = "mdi:heart-pulse"
+    _attr_translation_key = "group_health"
+    _unrecorded_attributes = frozenset({"failing", "disabled_members", "next_check"})
+
+    def __init__(
+        self, coordinator: WatchguardCoordinator, entry: ConfigEntry, group_id: str
+    ) -> None:
+        super().__init__(coordinator, entry)
+        self._group_id = group_id
+        self._attr_unique_id = f"{entry.entry_id}__group_{group_id}"
+        self._attr_name = coordinator.groups[group_id].get(GROUP_NAME) or group_id
+
+    @property
+    def _health(self):
+        return self.coordinator.group_health.get(self._group_id)
+
+    @property
+    def native_value(self) -> str | None:
+        return self._health.health if self._health else None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        health = self._health
+        if health is None:
+            return {}
+        incident = self.coordinator.incidents.get(health.config_entry_id)
+        mine = (
+            incident is not None
+            and health.mode == MODE_RECOVER
+            and self._group_id in incident.group_ids
+        )
+
+        def local(value):
+            return dt_util.as_local(value).isoformat() if value else None
+
+        return {
+            "group_id": self._group_id,
+            "config_entry_id": health.config_entry_id,
+            "mode": health.mode,
+            "selected": health.selected,
+            "affected": health.affected,
+            "threshold": health.threshold,
+            "threshold_type": health.threshold_type,
+            "reason": health.reason,
+            "failing": [
+                {"entity_id": entity_id, "reason": reason}
+                for entity_id, reason in sorted(health.failing.items())[:MAX_LISTED]
+            ],
+            "disabled_members": health.disabled[:MAX_LISTED],
+            "phase": incident.phase if mine else PHASE_IDLE,
+            "attempts": incident.attempts if mine else 0,
+            "max_attempts": self.coordinator.options[CONF_GROUP_MAX_ATTEMPTS],
+            "next_check": local(incident.next_check) if mine else None,
+            "last_outcome": incident.last_outcome if mine else None,
+            "last_error": incident.last_error if mine else None,
+            "blocked": (
+                BLOCK_REPORT_ONLY
+                if health.mode == MODE_REPORT and health.failing
+                else incident.blocked if mine else None
+            ),
+        }

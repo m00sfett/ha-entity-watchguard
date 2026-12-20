@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.8.0] - 2026-12-20
+### Added
+- **Health groups** (#2): pick a few entities of one integration entry and a threshold (number or percent of members, inclusive). Members are stored by registry ID, so renames keep the group; disabled members don't count. Invalid groups (duplicate ID, members of another entry, empty, impossible threshold, inverted bounds) are rejected. Each group gets a sensor (`healthy` / `degraded` / `failed` / `starting`) with the affected and selected counts, the reason and the failing members. New groups only report
+- **Failure states per group** (#3): `unavailable` always counts; `unknown`, missing entities, stale readings (no report for a set time, based on `last_reported`, so a value that keeps being confirmed is not stale) and values outside optional numeric bounds are opt-in. `0` is a valid bound and reading
+- **Group-triggered recovery** (#4, #5): opt-in per group. One incident per integration entry: wait 10 min, reload, verify after 2 min, retry after 10 min, two attempts, then one alert (persistent notification and notify service, failure only). Attempts and the alert flag are saved before acting and survive restarts and failing reloads; 10 stable minutes below the threshold re-arm. Verification tells *recovered* from *partial* (below threshold, not all back). Extra check times in local time
+- **Shared outages** (#6): optional connectivity binary sensor with a stable window. While it is down, automatic reloads (groups and stage 2) wait without using attempts; local integrations are judged on their own unless the scope is *All*. *Max reloads per check* now bounds stage 2 and group reloads together
+- New event `entity_watchguard_group_incident`; `entity_watchguard_recovery_attempt` carries `group_ids` and `trigger: group` for group reloads
+- Options flow: *Health groups* (add, edit, remove, recovery and connectivity settings); diagnostics list groups and incidents; the card shows groups with health, threshold, phase, attempts, next check, the reason a reload waits and the failing members (#7)
+- Regression tests for partial outages of a synthetic 152-entity hub (#1)
+
+### Changed
+- Stage 2 skips an entry while a group incident owns it, and never starts a second reload of an entry that is still reloading
+- Scans no longer overlap: scheduled checks, *Check now* and follow-ups wait for a running scan instead of acting twice
+- `recover_now` with `escalate` gets its own reload cap instead of the one the last automatic scan used up
+
+### Fixed
+- Card editor escapes the title and the offline label
+- CI: workflows run on pull requests (with path filters) and on demand, no longer on every push or on a schedule
+
+### Notes
+- Group incidents verify only after the reload has finished, drop groups that were removed or made report-only, count group failures (stale, unknown, out of range) for the hub guard, report a relapse during re-arming (`relapsed`), and skip a corrupt stored incident instead of stalling
+- Backward compatible: without groups and without a connectivity sensor, behaviour is unchanged. The hub guard (*Reload only above*) also applies to group reloads unless a group deliberately ignores it
+
 ## [1.7.0] - 2026-11-21
 ### Added
 - **Select all existing domains** (#15): new checkbox in the domain step of the setup and under Configure → Monitored domains. It ticks every domain that has entities in your instance and shows the form again, so you can untick single domains before saving. Helpers, automations, scripts, scenes, zones, `update`, `event` and similar domains are left out; they can still be ticked by hand

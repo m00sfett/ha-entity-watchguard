@@ -40,4 +40,18 @@ async def async_get_config_entry_diagnostics(
             for report in (coordinator.data or {}).get("devices", [])
         },
         "entities_without_device": (coordinator.data or {}).get("entities_without_device", 0),
+        "groups": {
+            group_id: {
+                "health": health.health,
+                "reason": health.reason,
+                "selected": health.selected,
+                "affected": health.affected,
+                "failing": health.failing,
+                "disabled": health.disabled,
+            }
+            for group_id, health in coordinator.group_health.items()
+        },
+        "incidents": {
+            entry_id: incident.as_dict() for entry_id, incident in coordinator.incidents.items()
+        },
     }
