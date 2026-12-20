@@ -235,6 +235,29 @@ groupCard.hass = groupHass;
 checks.push(["English group strings", groupCard.shadowRoot._card.innerHTML.includes("connection down")]);
 checks.push(["editor offers show_groups", editor.innerHTML.includes('id="show_groups"')]);
 
+// Text from YAML and from entity attributes must stay text.
+const evil = '"><img src=x onerror=alert(1)>';
+const xssHass = {
+  ...groupHass,
+  states: {
+    ...groupHass.states,
+    "sensor.entity_watchguard_comfort": {
+      ...groupHass.states["sensor.entity_watchguard_comfort"],
+      attributes: {
+        ...groupHass.states["sensor.entity_watchguard_comfort"].attributes,
+        friendly_name: evil, last_error: evil,
+        failing: [{ entity_id: evil, reason: "unavailable" }],
+      },
+    },
+  },
+};
+groupCard.setConfig({ type: "custom:entity-watchguard-card" });
+groupCard.hass = xssHass;
+groupCard._toggle("group:comfort");
+checks.push(["group name, members and error escaped", !groupCard.shadowRoot._card.innerHTML.includes("<img")]);
+editor.setConfig({ type: "custom:entity-watchguard-card", title: evil, ignore_label: evil });
+checks.push(["editor title and ignore_label escaped", !editor.innerHTML.includes("<img") && editor.innerHTML.includes("&quot;&gt;&lt;img")]);
+
 // Loading a second copy must not throw (the retired standalone card may
 // still be listed as a resource next to the bundled one).
 const cardPath = require.resolve("../../custom_components/entity_watchguard/www/entity-watchguard-card.js");

@@ -175,9 +175,10 @@
       "unknown_member": "Mindestens ein Mitglied steht nicht in der Entity-Registry.",
       "duplicate_member": "Ein Mitglied ist doppelt aufgeführt.",
       "foreign_member": "Alle Mitglieder müssen zum gewählten Integrationseintrag gehören.",
-      "impossible_threshold": "Die Schwelle ist nie erreichbar: 1 bis Anzahl der Mitglieder oder 1–100 % verwenden.",
+      "impossible_threshold": "Die Schwelle ist nie erreichbar: 1 bis Anzahl der aktivierten Mitglieder oder 1–100 % verwenden.",
       "invalid_bounds": "Der größte Wert darf nicht unter dem kleinsten liegen.",
-      "invalid_time": "Format HH:MM verwenden, z. B. 05:30."
+      "invalid_time": "Format HH:MM verwenden, z. B. 05:30.",
+      "own_entity": "Einen Sensor einer anderen Integration wählen, nicht einen von Entity Watchguard selbst."
     }
   },
   "issues": {

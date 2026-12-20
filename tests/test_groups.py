@@ -8,7 +8,9 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import State
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
 from custom_components.entity_watchguard.const import (
     CONF_GROUPS,
@@ -29,10 +31,14 @@ from custom_components.entity_watchguard.const import (
     THRESHOLD_PERCENT,
 )
 from custom_components.entity_watchguard.groups import (
+    member_failure,
     normalize_group,
     threshold_reached,
     validate_group,
+    with_defaults,
 )
+
+from custom_components.entity_watchguard.incidents import dump_incidents, load_incidents
 
 from .conftest import backdate, make_hub
 
@@ -281,11 +287,73 @@ async def test_group_sensor_removed_with_its_group(hass, setup_watchguard):
     hub = make_hub(hass)
     entry, _ = await setup_watchguard(DOMAINS, **{CONF_GROUPS: [_group(hub)]})
     registry = er.async_get(hass)
-    assert registry.async_get_entity_id("sensor", "entity_watchguard", f"{entry.entry_id}_group_comfort")
+    assert registry.async_get_entity_id("sensor", "entity_watchguard", f"{entry.entry_id}__group_comfort")
 
     hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_GROUPS: []})
     await hass.async_block_till_done()
     assert not registry.async_get_entity_id(
-        "sensor", "entity_watchguard", f"{entry.entry_id}_group_comfort"
+        "sensor", "entity_watchguard", f"{entry.entry_id}__group_comfort"
     )
     assert hub.entry.state is ConfigEntryState.LOADED
+
+
+async def test_count_threshold_counts_enabled_members_only(hass):
+    hub = make_hub(hass)
+    er.async_get(hass).async_update_entity(
+        hub.selected[0], disabled_by=er.RegistryEntryDisabler.USER
+    )
+    errors = validate_group(hass, _group(hub, **{GROUP_THRESHOLD: 9}), [], "own")
+    assert errors[GROUP_THRESHOLD] == "impossible_threshold"  # only 8 can fail
+    assert validate_group(hass, _group(hub, **{GROUP_THRESHOLD: 8}), [], "own") == {}
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf"])
+def test_non_finite_readings_are_not_numeric(value):
+    group = with_defaults({GROUP_MIN: 0, GROUP_MAX: 30})
+    state = State("sensor.x", value)
+    assert member_failure(group, state, dt_util.utcnow()) == "not_numeric"
+    assert member_failure({**group, GROUP_MAX: None}, state, dt_util.utcnow()) == "not_numeric"
+
+
+# --- stored incidents ---------------------------------------------------
+_NOW = "2026-12-20T10:00:00+00:00"
+_VALID = {
+    "config_entry_id": "hub",
+    "group_ids": ["comfort"],
+    "started": _NOW,
+    "phase": "verifying",
+    "next_check": _NOW,
+}
+
+
+def test_valid_incident_round_trips():
+    incidents = load_incidents({"incidents": [_VALID]})
+    assert load_incidents(dump_incidents(incidents)) == incidents
+    assert incidents["hub"].next_check.tzinfo is not None
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"next_check": "bad-timestamp"},
+        {"next_check": "2026-12-20T10:00:00"},  # naive
+        {"next_check": None},  # due phase without a due time
+        {"started": None},
+        {"phase": "nonsense"},
+        {"group_ids": None},
+    ],
+)
+def test_corrupt_incidents_are_skipped(change):
+    assert load_incidents({"incidents": [{**_VALID, **change}, {**_VALID, "config_entry_id": "ok"}]}) == {
+        "ok": load_incidents({"incidents": [{**_VALID, "config_entry_id": "ok"}]})["ok"]
+    }
+
+
+@pytest.mark.parametrize("stored", [None, [], "x", {"incidents": None}, {"incidents": "x"}, {}])
+def test_corrupt_storage_loads_nothing(stored):
+    assert load_incidents(stored) == {}
+
+
+def test_exhausted_incident_needs_no_next_check():
+    incident = load_incidents({"incidents": [{**_VALID, "phase": "exhausted", "next_check": None}]})
+    assert incident["hub"].phase == "exhausted"

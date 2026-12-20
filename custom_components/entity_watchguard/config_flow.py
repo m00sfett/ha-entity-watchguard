@@ -206,7 +206,7 @@ def _group_schema(hass: HomeAssistant, group: dict, *, with_id: bool) -> vol.Sch
                 )
             ),
             vol.Required(GROUP_THRESHOLD, default=group[GROUP_THRESHOLD]): NumberSelector(
-                NumberSelectorConfig(min=1, max=100, step=1, mode=NumberSelectorMode.BOX)
+                NumberSelectorConfig(min=1, max=1000, step=1, mode=NumberSelectorMode.BOX)
             ),
             vol.Required(GROUP_MODE, default=group[GROUP_MODE]): SelectSelector(
                 SelectSelectorConfig(
@@ -538,6 +538,11 @@ class EntityWatchguardOptionsFlow(config_entries.OptionsFlow):
         errors: dict[str, str] = {}
         if user_input is not None:
             _validate_check_times(user_input, errors)
+            signal = user_input.get(CONF_CONNECTIVITY_ENTITY)
+            registry_entry = er.async_get(self.hass).async_get(signal) if signal else None
+            if registry_entry and registry_entry.config_entry_id == self.config_entry.entry_id:
+                # Our own problem sensor is off while all is well: every reload would wait.
+                errors[CONF_CONNECTIVITY_ENTITY] = "own_entity"
             if not errors:
                 user_input.setdefault(CONF_CONNECTIVITY_ENTITY, "")
                 return self._save(user_input)

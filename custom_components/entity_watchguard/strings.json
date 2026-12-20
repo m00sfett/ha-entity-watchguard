@@ -175,9 +175,10 @@
       "unknown_member": "At least one member is not in the entity registry.",
       "duplicate_member": "A member is listed twice.",
       "foreign_member": "All members must belong to the chosen integration entry.",
-      "impossible_threshold": "The threshold can never be reached: use 1 up to the number of members, or 1–100 %.",
+      "impossible_threshold": "The threshold can never be reached: use 1 up to the number of enabled members, or 1–100 %.",
       "invalid_bounds": "The highest value must not be below the lowest.",
-      "invalid_time": "Use HH:MM, e.g. 05:30."
+      "invalid_time": "Use HH:MM, e.g. 05:30.",
+      "own_entity": "Choose a sensor of another integration, not one of Entity Watchguard's own."
     }
   },
   "issues": {

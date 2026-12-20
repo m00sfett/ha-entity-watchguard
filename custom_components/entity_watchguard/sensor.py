@@ -21,6 +21,7 @@ from .const import (
     GROUP_NAME,
     HEALTH_STATES,
     MAX_LISTED,
+    MODE_RECOVER,
     MODE_REPORT,
     PHASE_IDLE,
 )
@@ -198,7 +199,7 @@ class WatchguardGroupSensor(WatchguardEntity, SensorEntity):
     ) -> None:
         super().__init__(coordinator, entry)
         self._group_id = group_id
-        self._attr_unique_id = f"{entry.entry_id}_group_{group_id}"
+        self._attr_unique_id = f"{entry.entry_id}__group_{group_id}"
         self._attr_name = coordinator.groups[group_id].get(GROUP_NAME) or group_id
 
     @property
@@ -215,7 +216,11 @@ class WatchguardGroupSensor(WatchguardEntity, SensorEntity):
         if health is None:
             return {}
         incident = self.coordinator.incidents.get(health.config_entry_id)
-        mine = incident is not None and self._group_id in incident.group_ids
+        mine = (
+            incident is not None
+            and health.mode == MODE_RECOVER
+            and self._group_id in incident.group_ids
+        )
 
         def local(value):
             return dt_util.as_local(value).isoformat() if value else None

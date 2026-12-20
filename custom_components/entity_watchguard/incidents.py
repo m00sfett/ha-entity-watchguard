@@ -22,10 +22,19 @@ from datetime import datetime
 
 from homeassistant.util import dt as dt_util
 
-from .const import PHASE_GRACE
+from .const import (
+    PHASE_EXHAUSTED,
+    PHASE_GRACE,
+    PHASE_REARMING,
+    PHASE_RETRY_WAIT,
+    PHASE_VERIFYING,
+)
 
 STORAGE_VERSION = 1
 _DATETIME_FIELDS = ("started", "next_check", "last_attempt", "stable_since")
+_PHASES = (PHASE_GRACE, PHASE_VERIFYING, PHASE_RETRY_WAIT, PHASE_EXHAUSTED, PHASE_REARMING)
+# Phases that act at next_check; without one they would never move on.
+_SCHEDULED_PHASES = (PHASE_GRACE, PHASE_VERIFYING, PHASE_RETRY_WAIT)
 
 
 @dataclass(slots=True)
@@ -44,6 +53,8 @@ class Incident:
     stable_since: datetime | None = None
     notified: bool = False
     notify_failures: int = 0
+    # The reload this incident is waiting for; a late result of an older one is ignored.
+    operation_id: str | None = None
     # entity_id -> reason, as of the last evaluation; for events and the UI.
     failing: dict[str, str] = field(default_factory=dict)
 
@@ -56,17 +67,31 @@ class Incident:
 
     @classmethod
     def from_dict(cls, data: dict) -> "Incident":
+        """Raise TypeError/ValueError for anything a scan could trip over later."""
         data = dict(data)
         for key in _DATETIME_FIELDS:
             if data.get(key) is not None:
-                data[key] = dt_util.parse_datetime(data[key])
+                parsed = dt_util.parse_datetime(str(data[key]))
+                if parsed is None or parsed.tzinfo is None:
+                    raise ValueError(f"invalid {key}: {data[key]!r}")
+                data[key] = parsed
         known = set(cls.__dataclass_fields__)
-        return cls(**{key: value for key, value in data.items() if key in known})
+        incident = cls(**{key: value for key, value in data.items() if key in known})
+        if not isinstance(incident.config_entry_id, str) or not isinstance(
+            incident.group_ids, list
+        ) or not isinstance(incident.started, datetime):
+            raise TypeError("config_entry_id, group_ids and started are required")
+        if incident.phase not in _PHASES:
+            raise ValueError(f"unknown phase {incident.phase!r}")
+        if incident.phase in _SCHEDULED_PHASES and incident.next_check is None:
+            raise ValueError(f"phase {incident.phase} without next_check")
+        return incident
 
 
 def load_incidents(stored: dict | None) -> dict[str, Incident]:
     incidents: dict[str, Incident] = {}
-    for data in (stored or {}).get("incidents", []):
+    records = stored.get("incidents") if isinstance(stored, dict) else None
+    for data in records if isinstance(records, list) else []:
         try:
             incident = Incident.from_dict(data)
         except (TypeError, ValueError):

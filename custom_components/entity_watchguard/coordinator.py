@@ -1,7 +1,9 @@
 """Scanning, recovery and notification logic for Entity Watchguard."""
 from __future__ import annotations
 
+import asyncio
 import logging
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
@@ -292,6 +294,7 @@ class WatchguardCoordinator(DataUpdateCoordinator[dict]):
         self._reloading: set[str] = set()
         # Reloads started in the current scan, shared by stage 2 and groups.
         self._cycle_reloads = 0
+        self._scan_lock = asyncio.Lock()
 
     # --- lifecycle ------------------------------------------------------
     @property
@@ -387,6 +390,12 @@ class WatchguardCoordinator(DataUpdateCoordinator[dict]):
 
     # --- main loop ------------------------------------------------------
     async def _async_update_data(self) -> dict:
+        # The coordinator does not serialise refreshes, and scans await between
+        # deciding and acting (reloads, alerts) — two at once would act twice.
+        async with self._scan_lock:
+            return await self._async_update_data_locked()
+
+    async def _async_update_data_locked(self) -> dict:
         now = dt_util.utcnow()
         if self.warming_up:
             # Keep _tracked empty so timers start from the moment we go live,
@@ -405,9 +414,10 @@ class WatchguardCoordinator(DataUpdateCoordinator[dict]):
 
         self._cycle_reloads = 0
         self._async_scan(now)
-        await self._async_recover(now)
+        # Groups first: a group incident started this scan owns its entry.
         self._async_evaluate_groups(now)
         await self._async_step_groups(now)
+        await self._async_recover(now)
         await self._async_report(now)
         return self._build_data(now)
 
@@ -816,13 +826,14 @@ class WatchguardCoordinator(DataUpdateCoordinator[dict]):
         trigger: str,
         now: datetime,
         group_ids: list[str] | None = None,
+        operation_id: str | None = None,
     ) -> str:
         """Reload a config entry in the background; the one place that does."""
         self._reloaded_at[target.entry_id] = now
         self._reloading.add(target.entry_id)
         self._cycle_reloads += 1
         self.last_recovery = now
-        operation_id = ulid_now()
+        operation_id = operation_id or ulid_now()
         self._async_fire_attempt(
             operation_id=operation_id,
             stage=2,
@@ -875,6 +886,7 @@ class WatchguardCoordinator(DataUpdateCoordinator[dict]):
         config_entry_id: str,
         target: ConfigEntry,
         log: bool = True,
+        failing: Collection[str] = (),
     ) -> bool:
         """Is a large enough share of this config entry's entities down?
 
@@ -894,7 +906,9 @@ class WatchguardCoordinator(DataUpdateCoordinator[dict]):
         if not owned:
             return True
 
-        down = sum(1 for entity_id in owned if entity_id in self._tracked)
+        # `failing`: group members down for reasons the domain scan does not
+        # track (stale, out of range, unmonitored domain).
+        down = sum(1 for entity_id in owned if entity_id in self._tracked or entity_id in failing)
         ratio = down * 100 / len(owned)
         if ratio >= threshold:
             return True
@@ -949,9 +963,17 @@ class WatchguardCoordinator(DataUpdateCoordinator[dict]):
         finally:
             self._reloading.discard(target.entry_id)
 
-        if trigger == TRIGGER_GROUP and (incident := self.incidents.get(target.entry_id)):
-            # Recorded for the UI only; the attempt was already counted and saved.
+        incident = self.incidents.get(target.entry_id)
+        if trigger == TRIGGER_GROUP and incident and incident.operation_id == operation_id:
+            # The attempt was already counted and saved; this is for the UI,
+            # and verification starts once the reload is actually done.
             incident.last_error = error
+            if incident.phase == PHASE_VERIFYING:
+                incident.next_check = max(
+                    incident.next_check or dt_util.utcnow(),
+                    dt_util.utcnow() + self._seconds(CONF_GROUP_VERIFY_DELAY),
+                )
+            self._store.async_delay_save(lambda: dump_incidents(self.incidents), 1)
 
         self.hass.bus.async_fire(
             EVENT_RECOVERY_RESULT,
@@ -988,9 +1010,12 @@ class WatchguardCoordinator(DataUpdateCoordinator[dict]):
             _LOGGER.debug("recover_now: nothing unavailable matches the request")
             return
 
-        await self.async_stage1(selected, now, trigger=TRIGGER_MANUAL)
-        if escalate:
-            await self.async_stage2(selected, now, trigger=TRIGGER_MANUAL)
+        async with self._scan_lock:
+            await self.async_stage1(selected, now, trigger=TRIGGER_MANUAL)
+            if escalate:
+                # Its own cap: not used up by the last automatic scan.
+                self._cycle_reloads = 0
+                await self.async_stage2(selected, now, trigger=TRIGGER_MANUAL)
         await self.async_request_refresh()
         self._async_schedule_recovery_followups()
 
@@ -1061,6 +1086,13 @@ class WatchguardCoordinator(DataUpdateCoordinator[dict]):
         self, entry_id: str, healths: list[GroupHealth], now: datetime
     ) -> None:
         incident = self.incidents.get(entry_id)
+        if incident is not None:
+            # Groups removed, made report-only or moved elsewhere leave the incident.
+            active = {health.group_id for health in healths}
+            incident.group_ids = [gid for gid in incident.group_ids if gid in active]
+            if not incident.group_ids:
+                self._async_end_incident(incident, "cancelled", now)
+                incident = None
         failed = [health.group_id for health in healths if health.health == HEALTH_FAILED]
         if incident is None:
             if not failed:
@@ -1092,7 +1124,8 @@ class WatchguardCoordinator(DataUpdateCoordinator[dict]):
             elif now >= incident.next_check:
                 await self._async_group_attempt(incident, now)
         elif incident.phase == PHASE_VERIFYING:
-            if now >= incident.next_check:
+            # A slow reload: judging now would blame the reload for its own downtime.
+            if entry_id not in self._reloading and now >= incident.next_check:
                 if still_failed:
                     incident.last_outcome = OUTCOME_FAILED
                     self._async_fire_group_event(incident, "verified", now)
@@ -1106,12 +1139,18 @@ class WatchguardCoordinator(DataUpdateCoordinator[dict]):
                 await self._async_group_attempt(incident, now)
         elif incident.phase == PHASE_EXHAUSTED:
             if not incident.notified:
-                await self._async_notify_exhausted(incident)
+                if still_failed:
+                    await self._async_notify_exhausted(incident)
+                else:
+                    incident.notified = True  # recovered meanwhile: nothing to report
+
             self._async_track_stability(incident, still_failed, now)
         elif incident.phase == PHASE_REARMING:
             if still_failed:
                 # Failed again before re-arming: same incident, remaining budget.
                 incident.stable_since = None
+                incident.last_outcome = OUTCOME_FAILED
+                self._async_fire_group_event(incident, "relapsed", now)
                 await self._async_after_failed_check(incident, now)
             else:
                 self._async_track_stability(incident, still_failed, now)
@@ -1223,12 +1262,15 @@ class WatchguardCoordinator(DataUpdateCoordinator[dict]):
             self.options[CONF_GROUP_MAX_ATTEMPTS],
             ", ".join(incident.group_ids),
         )
+        # Set before the start: the reload task may run to its end right away.
+        incident.operation_id = ulid_now()
         self._async_start_reload(
             target,
             entity_ids=list(incident.failing),
             trigger=TRIGGER_GROUP,
             now=now,
             group_ids=incident.group_ids,
+            operation_id=incident.operation_id,
         )
         self._async_fire_group_event(incident, "attempt", now)
 
@@ -1251,7 +1293,7 @@ class WatchguardCoordinator(DataUpdateCoordinator[dict]):
             if group_id in self.groups
         )
         if not override and not self._async_entry_is_broken_enough(
-            er.async_get(self.hass), target.entry_id, target, log=False
+            er.async_get(self.hass), target.entry_id, target, log=False, failing=incident.failing
         ):
             return BLOCK_HUB_GUARD
         if self._cycle_reloads >= self.options[CONF_MAX_RELOADS_PER_CYCLE]:
@@ -1306,7 +1348,8 @@ class WatchguardCoordinator(DataUpdateCoordinator[dict]):
                 f"{title}: group(s) {', '.join(incident.group_ids)} still failing after "
                 f"{incident.attempts} reload attempt(s):\n{listed}"
             )
-        if self.options[CONF_NOTIFY_ENABLED]:
+        # Retries are for the notify service only; the notification is already up.
+        if self.options[CONF_NOTIFY_ENABLED] and not incident.notify_failures:
             persistent_notification.async_create(
                 self.hass,
                 message,
@@ -1436,6 +1479,7 @@ class WatchguardCoordinator(DataUpdateCoordinator[dict]):
     ) -> None:
         if not self.options[CONF_NOTIFY_ENABLED]:
             self._async_clear_notifications()
+            self.async_dismiss_group_notifications()
             return
 
         use_de = self.hass.config.language[:2].lower() == "de"
@@ -1598,6 +1642,14 @@ class WatchguardCoordinator(DataUpdateCoordinator[dict]):
         for issue_id in list(self._issues):
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
         self._issues.clear()
+
+    @callback
+    def async_dismiss_group_notifications(self) -> None:
+        """Group alerts survive a reload on purpose; this is the explicit way out."""
+        for entry_id in self.incidents:
+            persistent_notification.async_dismiss(
+                self.hass, f"{GROUP_NOTIFICATION_ID_PREFIX}{entry_id}"
+            )
 
     def async_clear_notifications(self) -> None:
         """Service entry point — drops notifications and repair issues alike."""

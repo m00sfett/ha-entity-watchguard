@@ -136,3 +136,27 @@ async def test_group_settings_validate_check_times(hass, setup_watchguard):
     assert result["type"] == FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_GROUP_CHECK_TIMES] == ["05:30"]
     assert entry.options[CONF_CONNECTIVITY_ENTITY] == ""  # cleared means off
+
+
+async def test_group_settings_reject_own_entity_as_connectivity(hass, setup_watchguard):
+    entry, _ = await setup_watchguard()
+    own = next(
+        e.entity_id
+        for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+        if e.domain == "binary_sensor"
+    )
+    result = await _open(hass, entry, "group_settings")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            "group_recover_delay": 600,
+            "group_verify_delay": 120,
+            "group_retry_delay": 600,
+            CONF_GROUP_MAX_ATTEMPTS: 2,
+            "group_rearm_delay": 600,
+            CONF_CONNECTIVITY_ENTITY: own,
+            "connectivity_stable": 300,
+            "connectivity_scope": "cloud",
+        },
+    )
+    assert result["errors"] == {CONF_CONNECTIVITY_ENTITY: "own_entity"}

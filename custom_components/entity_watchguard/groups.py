@@ -10,6 +10,7 @@ are stored as entity registry ids, so renaming an entity keeps the group.
 """
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -117,6 +118,8 @@ def member_failure(group: dict, state: State | None, now: datetime) -> str | Non
             value = float(state.state)
         except ValueError:
             return REASON_NOT_NUMERIC
+        if not math.isfinite(value):
+            return REASON_NOT_NUMERIC  # "nan" compares false against any bound
         # `is not None`, not truthiness: 0 is a legitimate bound and reading.
         if (low is not None and value < low) or (high is not None and value > high):
             return REASON_OUT_OF_RANGE
@@ -207,7 +210,9 @@ def validate_group(
 
     threshold = group[GROUP_THRESHOLD]
     if group[GROUP_THRESHOLD_TYPE] == THRESHOLD_COUNT:
-        if threshold != int(threshold) or not 1 <= threshold <= max(len(members), 1):
+        # Disabled members never count (see evaluate_group), so they cannot reach it either.
+        enabled = sum(1 for entry in resolved if entry is not None and not entry.disabled_by)
+        if threshold != int(threshold) or not 1 <= threshold <= (enabled if members else 1):
             errors[GROUP_THRESHOLD] = "impossible_threshold"
     elif not 0 < threshold <= 100:
         errors[GROUP_THRESHOLD] = "impossible_threshold"

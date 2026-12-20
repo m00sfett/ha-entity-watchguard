@@ -6,6 +6,7 @@ from pathlib import Path
 
 import voluptuous as vol
 
+from homeassistant.components import persistent_notification
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_ENTITY_ID
@@ -13,6 +14,7 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 
 from .const import (
@@ -22,7 +24,8 @@ from .const import (
     SERVICE_CLEAR_NOTIFICATIONS,
     SERVICE_RECOVER_NOW,
 )
-from .coordinator import WatchguardCoordinator
+from .coordinator import GROUP_NOTIFICATION_ID_PREFIX, WatchguardCoordinator
+from .incidents import STORAGE_VERSION, load_incidents
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -207,6 +210,14 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     except Exception:  # noqa: BLE001 - removal must go through regardless
         _LOGGER.warning("Could not remove the dashboard card resource", exc_info=True)
 
+    # Open group incidents: their alerts and stored state go with the entry.
+    store = Store(hass, STORAGE_VERSION, f"{DOMAIN}.incidents.{entry.entry_id}")
+    for target_entry_id in load_incidents(await store.async_load()):
+        persistent_notification.async_dismiss(
+            hass, f"{GROUP_NOTIFICATION_ID_PREFIX}{target_entry_id}"
+        )
+    await store.async_remove()
+
 
 def _async_remove_stale_entities(
     hass: HomeAssistant, entry: ConfigEntry, coordinator: WatchguardCoordinator
@@ -227,7 +238,7 @@ def _async_remove_stale_entities(
         f"{entry.entry_id}_recover_now",
         *(f"{entry.entry_id}_{domain}_problem" for domain in coordinator.monitored_domains),
         *(f"{entry.entry_id}_{domain}_unavailable" for domain in coordinator.monitored_domains),
-        *(f"{entry.entry_id}_group_{group_id}" for group_id in coordinator.groups),
+        *(f"{entry.entry_id}__group_{group_id}" for group_id in coordinator.groups),
     }
     registry = er.async_get(hass)
     for registry_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
@@ -261,6 +272,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
     async def _clear_notifications(call: ServiceCall) -> None:
         for coordinator in _coordinators(hass):
             coordinator.async_clear_notifications()
+            coordinator.async_dismiss_group_notifications()
 
     hass.services.async_register(DOMAIN, SERVICE_RECOVER_NOW, _recover_now, RECOVER_NOW_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_CLEAR_NOTIFICATIONS, _clear_notifications)

@@ -692,11 +692,11 @@ class EntityWatchguardCardEditor extends HTMLElement {
       <div class="ewg-form">
         <label class="ewg-field">
           <span>${DE ? "Titel" : "Title"}</span>
-          <input type="text" id="title" value="${conf.title ?? T.title}">
+          <input type="text" id="title" value="${esc(conf.title ?? T.title)}">
         </label>
         <label class="ewg-field">
           <span>${DE ? "Label zum Ignorieren" : "Label used for ignoring"}</span>
-          <input type="text" id="ignore_label" value="${conf.ignore_label ?? "offline"}">
+          <input type="text" id="ignore_label" value="${esc(conf.ignore_label ?? "offline")}">
         </label>
         <label class="ewg-field">
           <span>${DE ? "Sprache" : "Language"}</span>

@@ -14,9 +14,15 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 - Stage 2 skips an entry while a group incident owns it, and never starts a second reload of an entry that is still reloading
+- Scans no longer overlap: scheduled checks, *Check now* and follow-ups wait for a running scan instead of acting twice
+- `recover_now` with `escalate` gets its own reload cap instead of the one the last automatic scan used up
+
+### Fixed
+- Card editor escapes the title and the offline label
 - CI: workflows run on pull requests (with path filters) and on demand, no longer on every push or on a schedule
 
 ### Notes
+- Group incidents verify only after the reload has finished, drop groups that were removed or made report-only, count group failures (stale, unknown, out of range) for the hub guard, report a relapse during re-arming (`relapsed`), and skip a corrupt stored incident instead of stalling
 - Backward compatible: without groups and without a connectivity sensor, behaviour is unchanged. The hub guard (*Reload only above*) also applies to group reloads unless a group deliberately ignores it
 
 ## [1.7.0] - 2026-11-21
