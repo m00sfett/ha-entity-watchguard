@@ -28,6 +28,7 @@
           "domains": "Monitored domains",
           "timing": "Timings",
           "recovery": "Recovery",
+          "groups": "Health groups",
           "exceptions": "Exceptions",
           "notifications": "Notifications"
         }
@@ -89,11 +90,94 @@
           "notify_grouping": "Report per",
           "notify_service": "Notify service (optional)"
         }
+      },
+      "groups": {
+        "title": "Health groups",
+        "menu_options": {
+          "group_add": "Add group",
+          "group_edit": "Edit group",
+          "group_remove": "Remove groups",
+          "group_settings": "Group recovery and connectivity"
+        }
+      },
+      "group_add": {
+        "title": "Add health group",
+        "description": "A group watches a few chosen entities of one integration entry and counts how many of them fail. Unavailable always counts; unknown, missing, stale and implausible values only when switched on. Members whose entity is disabled don't count either way. In report mode the group only shows its health; in recover mode it reloads the entry when the threshold is reached (timings under Group recovery). The hub guard from Recovery still applies unless you ignore it here.",
+        "data": {
+          "id": "Group ID (lowercase letters, digits, _; cannot be changed later)",
+          "name": "Name",
+          "config_entry_id": "Integration entry to recover",
+          "entities": "Members",
+          "threshold_type": "Threshold as",
+          "threshold": "Threshold (members or percent, inclusive)",
+          "mode": "Mode",
+          "override_hub_guard": "Ignore the hub guard (stage 2 share of the whole entry)",
+          "fail_unknown": "Count unknown as failing",
+          "fail_missing": "Count missing entities as failing",
+          "stale_after": "Count as stale without a report for (0 = off)",
+          "min_value": "Lowest plausible value (optional)",
+          "max_value": "Highest plausible value (optional)"
+        }
+      },
+      "group_change": {
+        "title": "Edit group {group_id}",
+        "description": "A group watches a few chosen entities of one integration entry and counts how many of them fail. Unavailable always counts; unknown, missing, stale and implausible values only when switched on. Members whose entity is disabled don't count either way. In report mode the group only shows its health; in recover mode it reloads the entry when the threshold is reached (timings under Group recovery). The hub guard from Recovery still applies unless you ignore it here.",
+        "data": {
+          "name": "Name",
+          "config_entry_id": "Integration entry to recover",
+          "entities": "Members",
+          "threshold_type": "Threshold as",
+          "threshold": "Threshold (members or percent, inclusive)",
+          "mode": "Mode",
+          "override_hub_guard": "Ignore the hub guard (stage 2 share of the whole entry)",
+          "fail_unknown": "Count unknown as failing",
+          "fail_missing": "Count missing entities as failing",
+          "stale_after": "Count as stale without a report for (0 = off)",
+          "min_value": "Lowest plausible value (optional)",
+          "max_value": "Highest plausible value (optional)"
+        }
+      },
+      "group_edit": {
+        "title": "Edit group",
+        "data": {
+          "id": "Group"
+        }
+      },
+      "group_remove": {
+        "title": "Remove groups",
+        "data": {
+          "id": "Groups to remove"
+        }
+      },
+      "group_settings": {
+        "title": "Group recovery and connectivity",
+        "description": "Applies to groups in recover mode, per integration entry: wait, reload, verify, retry, then alert once. The attempts are kept across restarts. After a recovery or the alert, the groups have to stay below their threshold for the re-arm time before a new incident can start. Check times (HH:MM, local time) add scans, e.g. right before a heating schedule. While the connectivity sensor is off, or has been on for less than the stable time, automatic reloads wait without using attempts; with the cloud scope, local integrations are not held back.",
+        "data": {
+          "group_recover_delay": "Wait before the first reload",
+          "group_verify_delay": "Verify after a reload",
+          "group_retry_delay": "Wait before the next reload",
+          "group_max_attempts": "Reload attempts",
+          "group_rearm_delay": "Stable time before re-arming",
+          "group_check_times": "Additional check times (HH:MM)",
+          "connectivity_entity": "Connectivity sensor (optional)",
+          "connectivity_stable": "Connection stable for",
+          "connectivity_scope": "Hold back reloads of"
+        }
       }
     },
     "error": {
       "no_domains": "Please select at least one domain.",
-      "invalid_pattern": "At least one pattern is not a valid regular expression."
+      "invalid_pattern": "At least one pattern is not a valid regular expression.",
+      "invalid_group_id": "Use lowercase letters, digits and _ only.",
+      "duplicate_group_id": "A group with this ID already exists.",
+      "unknown_entry": "Choose an existing integration entry (not Entity Watchguard).",
+      "empty_group": "Add at least one member.",
+      "unknown_member": "At least one member is not in the entity registry.",
+      "duplicate_member": "A member is listed twice.",
+      "foreign_member": "All members must belong to the chosen integration entry.",
+      "impossible_threshold": "The threshold can never be reached: use 1 up to the number of members, or 1–100 %.",
+      "invalid_bounds": "The highest value must not be below the lowest.",
+      "invalid_time": "Use HH:MM, e.g. 05:30."
     }
   },
   "issues": {
@@ -139,6 +223,16 @@
       "problem": {
         "name": "Problem"
       }
+    },
+    "sensor": {
+      "group_health": {
+        "state": {
+          "starting": "Starting",
+          "healthy": "Healthy",
+          "degraded": "Degraded",
+          "failed": "Failed"
+        }
+      }
     }
   },
   "selector": {
@@ -153,6 +247,24 @@
       "options": {
         "config": "Configuration",
         "diagnostic": "Diagnostic"
+      }
+    },
+    "threshold_type": {
+      "options": {
+        "count": "Number of members",
+        "percent": "Percent of members"
+      }
+    },
+    "mode": {
+      "options": {
+        "report": "Report only",
+        "recover": "Report and recover (reload the entry)"
+      }
+    },
+    "connectivity_scope": {
+      "options": {
+        "cloud": "Integrations that are not local",
+        "all": "All integrations"
       }
     }
   }

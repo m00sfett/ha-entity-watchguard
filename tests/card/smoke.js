@@ -172,6 +172,69 @@ checks.push(["renamed check button found by translation_key", renamed._button("c
 checks.push(["renamed recover button found by translation_key", renamed._button("recover_now") === "button.fix_it"]);
 checks.push(["renamed card renders the domain", renamedHtml.includes('data-domain="switch"')]);
 
+// --- health groups ------------------------------------------------------
+checks.push(["no group section without group sensors", !html.includes("Gruppen") && !renamedHtml.includes("Groups")]);
+
+const nextCheck = new Date(Date.now() + 5 * 60000).toISOString();
+const groupHass = {
+  language: "de",
+  states: {
+    ...hass.states,
+    "sensor.entity_watchguard_comfort": {
+      entity_id: "sensor.entity_watchguard_comfort",
+      state: "failed",
+      attributes: {
+        friendly_name: "Komforttemperaturen",
+        group_id: "comfort", mode: "recover", selected: 9, affected: 3,
+        threshold: 3, threshold_type: "count", reason: "3 of 9 failing",
+        failing: [
+          { entity_id: "sensor.trv_1_comfort", reason: "unavailable" },
+          { entity_id: "sensor.trv_2_comfort", reason: "stale" },
+          { entity_id: "sensor.trv_3_comfort", reason: "unknown" },
+        ],
+        disabled_members: ["sensor.trv_9_comfort"],
+        phase: "retry_wait", attempts: 1, max_attempts: 2, next_check: nextCheck,
+        last_outcome: "failed", last_error: null, blocked: "offline",
+      },
+    },
+    "sensor.entity_watchguard_garage": {
+      entity_id: "sensor.entity_watchguard_garage",
+      state: "healthy",
+      attributes: {
+        friendly_name: "Garage", group_id: "garage", mode: "report", selected: 2, affected: 0,
+        threshold: 50, threshold_type: "percent", failing: [], disabled_members: [],
+        phase: "idle", attempts: 0, max_attempts: 2, next_check: null,
+        last_outcome: null, last_error: null, blocked: null,
+      },
+    },
+  },
+};
+const groupCard = new Card();
+groupCard.shadowRoot._card = new FakeNode();
+groupCard.shadowRoot.querySelector = (sel) => (sel === "ha-card" ? groupCard.shadowRoot._card : null);
+groupCard.setConfig({ type: "custom:entity-watchguard-card" });
+groupCard.hass = groupHass;
+const groupHtml = groupCard.shadowRoot._card.innerHTML;
+checks.push(["group section listed", groupHtml.includes("Gruppen") && groupHtml.includes("Komforttemperaturen")]);
+checks.push(["group health badge", groupHtml.includes(">gestört<") && groupHtml.includes(">gesund<")]);
+checks.push(["selected, affected and threshold", groupHtml.includes("3/9 · Schwelle 3")]);
+checks.push(["percent threshold", groupHtml.includes("0/2 · Schwelle 50 %")]);
+checks.push(["phase, attempts and next check", groupHtml.includes("wartet auf nächsten Versuch") && groupHtml.includes("1/2 Versuche") && groupHtml.includes("nächste Prüfung")]);
+checks.push(["blocked reason and outcome", groupHtml.includes("Verbindung getrennt") && groupHtml.includes("nicht erholt")]);
+checks.push(["disabled members counted", groupHtml.includes("1 deaktiviert")]);
+checks.push(["domain rows still there", groupHtml.includes('data-domain="switch"')]);
+checks.push(["group rows: no undefined leaked", !groupHtml.includes("undefined") && !groupHtml.includes("null")]);
+groupCard._toggle("group:comfort");
+const groupOpen = groupCard.shadowRoot._card.innerHTML;
+checks.push(["failing members with reasons after expand", groupOpen.includes("sensor.trv_2_comfort – veraltet")]);
+groupCard.setConfig({ type: "custom:entity-watchguard-card", show_groups: false });
+groupCard.hass = groupHass;
+checks.push(["show_groups: false hides groups", !groupCard.shadowRoot._card.innerHTML.includes("Komforttemperaturen")]);
+groupCard.setConfig({ type: "custom:entity-watchguard-card", language: "en" });
+groupCard.hass = groupHass;
+checks.push(["English group strings", groupCard.shadowRoot._card.innerHTML.includes("connection down")]);
+checks.push(["editor offers show_groups", editor.innerHTML.includes('id="show_groups"')]);
+
 // Loading a second copy must not throw (the retired standalone card may
 // still be listed as a resource next to the bundled one).
 const cardPath = require.resolve("../../custom_components/entity_watchguard/www/entity-watchguard-card.js");

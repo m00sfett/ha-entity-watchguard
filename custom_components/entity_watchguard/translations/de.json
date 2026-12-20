@@ -28,6 +28,7 @@
           "domains": "Überwachte Domains",
           "timing": "Zeiten",
           "recovery": "Wiederherstellung",
+          "groups": "Gesundheitsgruppen",
           "exceptions": "Ausnahmen",
           "notifications": "Benachrichtigungen"
         }
@@ -89,11 +90,94 @@
           "notify_grouping": "Melden pro",
           "notify_service": "Notify-Dienst (optional)"
         }
+      },
+      "groups": {
+        "title": "Gesundheitsgruppen",
+        "menu_options": {
+          "group_add": "Gruppe hinzufügen",
+          "group_edit": "Gruppe bearbeiten",
+          "group_remove": "Gruppen entfernen",
+          "group_settings": "Gruppen-Wiederherstellung und Verbindung"
+        }
+      },
+      "group_add": {
+        "title": "Gesundheitsgruppe hinzufügen",
+        "description": "Eine Gruppe beobachtet einige ausgewählte Entities eines Integrationseintrags und zählt, wie viele davon ausfallen. Nicht verfügbar zählt immer; unbekannt, fehlend, veraltet und unplausibel nur, wenn eingeschaltet. Mitglieder mit deaktivierter Entity zählen in keine Richtung. Im Modus Melden zeigt die Gruppe nur ihren Zustand; im Modus Wiederherstellen lädt sie den Eintrag neu, sobald die Schwelle erreicht ist (Zeiten unter Gruppen-Wiederherstellung). Der Hub-Schutz aus Wiederherstellung gilt weiter, außer er wird hier übergangen.",
+        "data": {
+          "id": "Gruppen-ID (Kleinbuchstaben, Ziffern, _; später nicht änderbar)",
+          "name": "Name",
+          "config_entry_id": "Integrationseintrag, der neu geladen wird",
+          "entities": "Mitglieder",
+          "threshold_type": "Schwelle als",
+          "threshold": "Schwelle (Mitglieder oder Prozent, einschließlich)",
+          "mode": "Modus",
+          "override_hub_guard": "Hub-Schutz übergehen (Stufe-2-Anteil am ganzen Eintrag)",
+          "fail_unknown": "Unbekannt als Ausfall zählen",
+          "fail_missing": "Fehlende Entities als Ausfall zählen",
+          "stale_after": "Als veraltet zählen ohne Meldung seit (0 = aus)",
+          "min_value": "Kleinster plausibler Wert (optional)",
+          "max_value": "Größter plausibler Wert (optional)"
+        }
+      },
+      "group_change": {
+        "title": "Gruppe {group_id} bearbeiten",
+        "description": "Eine Gruppe beobachtet einige ausgewählte Entities eines Integrationseintrags und zählt, wie viele davon ausfallen. Nicht verfügbar zählt immer; unbekannt, fehlend, veraltet und unplausibel nur, wenn eingeschaltet. Mitglieder mit deaktivierter Entity zählen in keine Richtung. Im Modus Melden zeigt die Gruppe nur ihren Zustand; im Modus Wiederherstellen lädt sie den Eintrag neu, sobald die Schwelle erreicht ist (Zeiten unter Gruppen-Wiederherstellung). Der Hub-Schutz aus Wiederherstellung gilt weiter, außer er wird hier übergangen.",
+        "data": {
+          "name": "Name",
+          "config_entry_id": "Integrationseintrag, der neu geladen wird",
+          "entities": "Mitglieder",
+          "threshold_type": "Schwelle als",
+          "threshold": "Schwelle (Mitglieder oder Prozent, einschließlich)",
+          "mode": "Modus",
+          "override_hub_guard": "Hub-Schutz übergehen (Stufe-2-Anteil am ganzen Eintrag)",
+          "fail_unknown": "Unbekannt als Ausfall zählen",
+          "fail_missing": "Fehlende Entities als Ausfall zählen",
+          "stale_after": "Als veraltet zählen ohne Meldung seit (0 = aus)",
+          "min_value": "Kleinster plausibler Wert (optional)",
+          "max_value": "Größter plausibler Wert (optional)"
+        }
+      },
+      "group_edit": {
+        "title": "Gruppe bearbeiten",
+        "data": {
+          "id": "Gruppe"
+        }
+      },
+      "group_remove": {
+        "title": "Gruppen entfernen",
+        "data": {
+          "id": "Zu entfernende Gruppen"
+        }
+      },
+      "group_settings": {
+        "title": "Gruppen-Wiederherstellung und Verbindung",
+        "description": "Gilt für Gruppen im Modus Wiederherstellen, je Integrationseintrag: warten, neu laden, prüfen, wiederholen, dann einmal alarmieren. Die Versuche bleiben über Neustarts erhalten. Nach einer Wiederherstellung oder dem Alarm müssen die Gruppen die Wiederfreigabezeit lang unter ihrer Schwelle bleiben, bevor ein neuer Vorfall beginnen kann. Prüfzeiten (HH:MM, Ortszeit) ergänzen Prüfungen, z. B. kurz vor einem Heizplan. Solange der Verbindungssensor aus ist oder kürzer als die Stabilzeit an, warten automatische Neuladevorgänge, ohne Versuche zu verbrauchen; beim Bereich Cloud werden lokale Integrationen nicht zurückgehalten.",
+        "data": {
+          "group_recover_delay": "Warten vor dem ersten Neuladen",
+          "group_verify_delay": "Prüfen nach dem Neuladen",
+          "group_retry_delay": "Warten vor dem nächsten Neuladen",
+          "group_max_attempts": "Neuladeversuche",
+          "group_rearm_delay": "Stabilzeit bis zur Wiederfreigabe",
+          "group_check_times": "Zusätzliche Prüfzeiten (HH:MM)",
+          "connectivity_entity": "Verbindungssensor (optional)",
+          "connectivity_stable": "Verbindung stabil seit",
+          "connectivity_scope": "Neuladen zurückhalten für"
+        }
       }
     },
     "error": {
       "no_domains": "Bitte mindestens eine Domain auswählen.",
-      "invalid_pattern": "Mindestens ein Muster ist kein gültiger regulärer Ausdruck."
+      "invalid_pattern": "Mindestens ein Muster ist kein gültiger regulärer Ausdruck.",
+      "invalid_group_id": "Nur Kleinbuchstaben, Ziffern und _ verwenden.",
+      "duplicate_group_id": "Eine Gruppe mit dieser ID gibt es bereits.",
+      "unknown_entry": "Einen vorhandenen Integrationseintrag wählen (nicht Entity Watchguard).",
+      "empty_group": "Mindestens ein Mitglied hinzufügen.",
+      "unknown_member": "Mindestens ein Mitglied steht nicht in der Entity-Registry.",
+      "duplicate_member": "Ein Mitglied ist doppelt aufgeführt.",
+      "foreign_member": "Alle Mitglieder müssen zum gewählten Integrationseintrag gehören.",
+      "impossible_threshold": "Die Schwelle ist nie erreichbar: 1 bis Anzahl der Mitglieder oder 1–100 % verwenden.",
+      "invalid_bounds": "Der größte Wert darf nicht unter dem kleinsten liegen.",
+      "invalid_time": "Format HH:MM verwenden, z. B. 05:30."
     }
   },
   "issues": {
@@ -139,6 +223,16 @@
       "problem": {
         "name": "Problem"
       }
+    },
+    "sensor": {
+      "group_health": {
+        "state": {
+          "starting": "Startet",
+          "healthy": "Gesund",
+          "degraded": "Beeinträchtigt",
+          "failed": "Gestört"
+        }
+      }
     }
   },
   "selector": {
@@ -153,6 +247,24 @@
       "options": {
         "config": "Konfiguration",
         "diagnostic": "Diagnose"
+      }
+    },
+    "threshold_type": {
+      "options": {
+        "count": "Anzahl Mitglieder",
+        "percent": "Prozent der Mitglieder"
+      }
+    },
+    "mode": {
+      "options": {
+        "report": "Nur melden",
+        "recover": "Melden und wiederherstellen (Eintrag neu laden)"
+      }
+    },
+    "connectivity_scope": {
+      "options": {
+        "cloud": "Nicht lokale Integrationen",
+        "all": "Alle Integrationen"
       }
     }
   }
