@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [1.8.0] - 2026-12-20
 ### Added
 - **Health groups** (#2): pick a few entities of one integration entry and a threshold (number or percent of members, inclusive). Members are stored by registry ID, so renames keep the group; disabled members don't count. Invalid groups (duplicate ID, members of another entry, empty, impossible threshold, inverted bounds) are rejected. Each group gets a sensor (`healthy` / `degraded` / `failed` / `starting`) with the affected and selected counts, the reason and the failing members. New groups only report
 - **Failure states per group** (#3): `unavailable` always counts; `unknown`, missing entities, stale readings (no report for a set time, based on `last_reported`, so a value that keeps being confirmed is not stale) and values outside optional numeric bounds are opt-in. `0` is a valid bound and reading
@@ -14,6 +14,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 - Stage 2 skips an entry while a group incident owns it, and never starts a second reload of an entry that is still reloading
+- CI: workflows run on pull requests (with path filters) and on demand, no longer on every push or on a schedule
 
 ### Notes
 - Backward compatible: without groups and without a connectivity sensor, behaviour is unchanged. The hub guard (*Reload only above*) also applies to group reloads unless a group deliberately ignores it
