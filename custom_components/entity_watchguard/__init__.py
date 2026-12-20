@@ -165,6 +165,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     coordinator = WatchguardCoordinator(hass, entry)
     coordinator.async_setup_activation()
     coordinator.async_setup_registry_listeners()
+    coordinator.async_setup_scheduled_checks()
+    await coordinator.async_load_incidents()
     domain_data[entry.entry_id] = coordinator
 
     _async_remove_stale_entities(hass, entry, coordinator)
@@ -209,7 +211,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 def _async_remove_stale_entities(
     hass: HomeAssistant, entry: ConfigEntry, coordinator: WatchguardCoordinator
 ) -> None:
-    """Drop entities for domains that are no longer watched.
+    """Drop entities for domains that are no longer watched, and removed groups.
 
     Otherwise dropping e.g. `camera` from the selection leaves
     binary_sensor.entity_watchguard_camera behind as a permanently
@@ -225,12 +227,13 @@ def _async_remove_stale_entities(
         f"{entry.entry_id}_recover_now",
         *(f"{entry.entry_id}_{domain}_problem" for domain in coordinator.monitored_domains),
         *(f"{entry.entry_id}_{domain}_unavailable" for domain in coordinator.monitored_domains),
+        *(f"{entry.entry_id}_group_{group_id}" for group_id in coordinator.groups),
     }
     registry = er.async_get(hass)
     for registry_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
         if registry_entry.unique_id not in expected:
             _LOGGER.info(
-                "Removing %s — its domain is no longer watched", registry_entry.entity_id
+                "Removing %s — no longer watched", registry_entry.entity_id
             )
             registry.async_remove(registry_entry.entity_id)
 
