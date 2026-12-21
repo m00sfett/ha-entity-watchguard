@@ -7,16 +7,17 @@
     "lovelace"
   ],
   "codeowners": [
-    "@LuckyTriple7"
+    "@LuckyTriple7",
+    "@m00sfett"
   ],
   "config_flow": true,
   "dependencies": [
     "persistent_notification"
   ],
-  "documentation": "https://github.com/LuckyTriple7/ha-entity-watchguard",
+  "documentation": "https://github.com/m00sfett/ha-entity-watchguard",
   "integration_type": "service",
   "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/LuckyTriple7/ha-entity-watchguard/issues",
+  "issue_tracker": "https://github.com/m00sfett/ha-entity-watchguard/issues",
   "requirements": [],
   "single_config_entry": true,
   "version": "1.8.0"

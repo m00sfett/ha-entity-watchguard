@@ -1,9 +1,12 @@
 # Entity Watchguard
 
-[![Home Assistant Marketplace](https://img.shields.io/badge/Home%20Assistant-Marketplace-41BDF5.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=LuckyTriple7&repository=ha-entity-watchguard&category=integration)
-[![Version](https://img.shields.io/github/v/release/LuckyTriple7/ha-entity-watchguard)](https://github.com/LuckyTriple7/ha-entity-watchguard/releases)
-
-[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/luckytriple7)
+> **Fork notice:** This repository is a fork of [LuckyTriple7/ha-entity-watchguard](https://github.com/LuckyTriple7/ha-entity-watchguard).
+> The integration domain (`entity_watchguard`), files, entity unique IDs, services, events and dashboard card stay unchanged so feature commits remain merge- and cherry-pick-compatible with upstream.
+> This fork is **not** published in the default HACS/Marketplace catalog — install it as a [custom repository](#installation-custom-repository-or-manual) or manually, and report fork issues in [m00sfett/ha-entity-watchguard/issues](https://github.com/m00sfett/ha-entity-watchguard/issues) (not upstream).
+>
+> Credit to the original author (`@LuckyTriple7`):
+>
+> [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/luckytriple7)
 
 **English** · [Deutsch](README.de.md)
 
@@ -83,17 +86,30 @@ After an update, reload the browser once (Ctrl+F5 / Cmd+Shift+R).
 
 For 1.0.x the card was a separate dashboard repository, *Entity Watchguard Card*. It is retired — remove it under **Settings → Marketplace**. Until you do, both copies are loaded; that is harmless, only the first one defines the card, and the log reminds you. Your card configuration needs no changes.
 
-<!-- ha-marketplace:exclude-start -->
-## Installation via the Marketplace
+## Installation (Custom repository or manual)
 
-Requires Home Assistant 2026.11 or newer.
+Requires Home Assistant 2024.12.0 or newer (on Home Assistant 2026.11+, HACS is integrated as **Settings → Marketplace**; on 2026.10 and older, use **HACS**).
 
-[![Open your Home Assistant instance and show this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=LuckyTriple7&repository=ha-entity-watchguard&category=integration)
+> **Cannot be installed side by side with the original:** Both repositories use the same integration domain (`entity_watchguard`). Only one copy can exist in `custom_components/entity_watchguard`.
 
-1. Select the button above — or open **Settings → Marketplace** and search for **Entity Watchguard**
-2. Select **Install** and confirm
-3. Restart Home Assistant if the Marketplace asks for it
-<!-- ha-marketplace:exclude-end -->
+### Option A — Custom repository (recommended)
+
+1. Open **HACS** (or **Settings → Marketplace** on HA 2026.11+) → menu (**⋮**) → **Custom repositories**
+2. Add `https://github.com/m00sfett/ha-entity-watchguard` with category **Integration**
+3. Open **Entity Watchguard** from the list and select **Download** / **Install** (pick a tagged release)
+4. Restart Home Assistant
+
+### Option B — Manual copy
+
+1. Download a release archive from [Releases](https://github.com/m00sfett/ha-entity-watchguard/releases)
+2. Copy `custom_components/entity_watchguard` into your Home Assistant `config/custom_components/` directory
+3. Restart Home Assistant
+
+### Testing, switching and rollback
+
+- **Test in an isolated instance first:** Verify new releases and health-group settings in a separate Home Assistant instance without production devices or automations before touching a live system.
+- **Switching from the original to this fork:** Create a Home Assistant backup first. Remove the original repository entry in HACS/Marketplace (do **not** delete the integration under **Settings → Devices & Services** if you want to keep your existing configuration), add this fork as a custom repository, install it, and restart Home Assistant.
+- **Rolling back to the original:** Remove this fork in HACS/Marketplace (or delete `custom_components/entity_watchguard`), reinstall `LuckyTriple7/ha-entity-watchguard`, and restart Home Assistant. If you configured fork-only options such as health groups, remove them first or restore the pre-switch backup so no unused option keys remain.
 
 ## Configuration
 
@@ -153,6 +169,27 @@ Each group gets a sensor (`healthy` / `degraded` / `failed` / `starting`) with `
 | Stable time before re-arming | 600 s | After recovery or the alert, the groups must stay below threshold this long before a new incident can start. Failing again inside it continues the old incident |
 | Additional check times | – | `HH:MM` local time, e.g. `05:30` right before a heating schedule |
 | Connectivity sensor | – | A binary sensor (e.g. the router's WAN connection). While it is off, or on for less than the stable time (300 s), automatic reloads (groups and stage 2) wait **without using attempts**. *Cloud* scope (default) holds back only integrations that aren't `local_*`; *All* holds back every integration. *Max reloads per check* bounds the queue after reconnecting |
+
+### Safe migration and report-only example
+
+Never run two competing recovery loops (for example, an existing reload automation and Watchguard group recovery) on the same integration at the same time. Roll out health groups in stages:
+
+1. **Test in isolation:** Validate the group rules and restart behaviour on a separate test instance first.
+2. **Start in `Report only` mode:** Create the group with mode **Report only** while leaving existing automations untouched. Confirm that the group sensor reflects real outages without false positives.
+3. **Inspect sensor state and attributes:** Check the group sensor (e.g. `sensor.entity_watchguard_room_climate`: `healthy` / `degraded` / `failed`), `affected`, `selected`, `reason`, `failing` and `blocked` (`report_only` while failing in report mode) during normal operation and real drops.
+4. **Switch recovery cleanly:** Only once detection is proven, disable any overlapping reload automation for that integration entry, verify the hub guard and optional connectivity sensor, and then switch the group to **Report and recover**.
+5. **Keep an easy rollback:** Switching a group back to **Report only** immediately stops automatic group reloads without removing the group sensor.
+
+**Example (report-only observation of a multi-sensor hub):**
+
+| Setting | Example value | Purpose |
+|---|---|---|
+| Group ID | `room_climate` | Stable ID for the group sensor (`sensor.entity_watchguard_room_climate` by default) |
+| Integration entry | *(select the target hub entry)* | Entry whose sensors are observed |
+| Members | 4 temperature sensors of that hub | Critical readings only (no unrelated entities) |
+| Threshold | `2` (count) | Group becomes `failed` once 2 or more sensors fail |
+| Mode | `Report only` | Observe only — no automatic reload |
+| Failure states | `unavailable` (always on), `unknown`, `stale` (`1800` s), bounds `-30` .. `60` | Flags missing, stale or out-of-range readings without touching the hub |
 
 ## Notifications
 
@@ -273,7 +310,7 @@ pytest                   # integration tests
 node tests/card/smoke.js # card
 ```
 
-Both run in CI on every push, alongside hassfest and the HACS validation.
+Both run in CI on pull requests and on demand (`workflow_dispatch`), alongside hassfest and the HACS validation.
 
 ## Notes
 

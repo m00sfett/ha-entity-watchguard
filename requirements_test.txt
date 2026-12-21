@@ -1,4 +1,7 @@
 pytest
 pytest-asyncio
 pytest-homeassistant-custom-component
+# habluetooth 10.0.0 removed habluetooth.util.recover_adapter, which
+# pytest-homeassistant-custom-component 0.13.375 still patches in fixtures.
+habluetooth<10
 voluptuous

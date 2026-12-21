@@ -1,9 +1,12 @@
 # Entity Watchguard
 
-[![Home Assistant Marketplace](https://img.shields.io/badge/Home%20Assistant-Marketplace-41BDF5.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=LuckyTriple7&repository=ha-entity-watchguard&category=integration)
-[![Version](https://img.shields.io/github/v/release/LuckyTriple7/ha-entity-watchguard)](https://github.com/LuckyTriple7/ha-entity-watchguard/releases)
-
-[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/luckytriple7)
+> **Fork-Hinweis:** Dieses Repository ist ein Fork von [LuckyTriple7/ha-entity-watchguard](https://github.com/LuckyTriple7/ha-entity-watchguard).
+> Integrations-Domain (`entity_watchguard`), Dateien, Entity-Unique-IDs, Dienste, Events und Dashboard-Karte bleiben unverändert, damit Feature-Commits sauber per Merge oder Cherry-Pick ins Original übernommen werden können.
+> Dieser Fork erscheint **nicht** im Standardkatalog von HACS oder Marketplace. Die Installation erfolgt als [Custom Repository](#installation-custom-repository-oder-manuell) oder manuell; Probleme mit diesem Fork bitte unter [m00sfett/ha-entity-watchguard/issues](https://github.com/m00sfett/ha-entity-watchguard/issues) melden (nicht im Original-Repository).
+>
+> Dank an den Original-Autor (`@LuckyTriple7`):
+>
+> [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/luckytriple7)
 
 [English](README.md) · **Deutsch**
 
@@ -83,17 +86,30 @@ Nach einem Update den Browser einmal neu laden (Strg+F5 / Cmd+Shift+R).
 
 In 1.0.x war die Karte ein eigenes Dashboard-Repository, *Entity Watchguard Card*. Das ist eingestellt — entferne es unter **Einstellungen → Marketplace**. Bis dahin werden beide Kopien geladen; das ist harmlos, nur die erste definiert die Karte, und das Log erinnert dich daran. An deiner Kartenkonfiguration ändert sich nichts.
 
-<!-- ha-marketplace:exclude-start -->
-## Installation über den Marketplace
+## Installation (Custom Repository oder manuell)
 
-Voraussetzung: Home Assistant 2026.11 oder neuer.
+Voraussetzung: Home Assistant 2024.12.0 oder neuer (ab Home Assistant 2026.11 ist HACS als **Einstellungen → Marketplace** integriert; bis 2026.10 direkt über **HACS**).
 
-[![Home Assistant öffnen und dieses Repository im Marketplace anzeigen.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=LuckyTriple7&repository=ha-entity-watchguard&category=integration)
+> **Kein Parallelbetrieb mit dem Original:** Beide Repositories nutzen dieselbe Integrations-Domain (`entity_watchguard`). In `custom_components/entity_watchguard` kann nur eine der beiden Versionen liegen.
 
-1. Den Button oben anklicken – oder **Einstellungen → Marketplace** öffnen und nach **Entity Watchguard** suchen
-2. **Install** wählen und bestätigen
-3. Home Assistant neu starten, falls der Marketplace danach fragt
-<!-- ha-marketplace:exclude-end -->
+### Option A: Custom Repository (empfohlen)
+
+1. **HACS** (oder ab HA 2026.11 **Einstellungen → Marketplace**) öffnen → Menü (**⋮**) → **Benutzerdefinierte Repositories** (*Custom repositories*)
+2. `https://github.com/m00sfett/ha-entity-watchguard` mit Kategorie **Integration** hinzufügen
+3. **Entity Watchguard** in der Liste öffnen und **Herunterladen** / **Installieren** wählen (getaggtes Release verwenden)
+4. Home Assistant neu starten
+
+### Option B: Manuell kopieren
+
+1. Ein Release-Archiv unter [Releases](https://github.com/m00sfett/ha-entity-watchguard/releases) herunterladen
+2. `custom_components/entity_watchguard` in das Verzeichnis `config/custom_components/` von Home Assistant kopieren
+3. Home Assistant neu starten
+
+### Testen, Wechsel und Rollback
+
+- **Zuerst isoliert testen:** Neue Versionen und Gesundheitsgruppen zuerst in einer separaten Home-Assistant-Instanz ohne produktive Geräte und Automationen prüfen.
+- **Wechsel vom Original zum Fork:** Vorher ein Home-Assistant-Backup anlegen. Das Original-Repository in HACS/Marketplace entfernen (die Integration unter **Einstellungen → Geräte & Dienste** dabei **nicht** löschen, wenn die vorhandene Konfiguration erhalten bleiben soll), diesen Fork als Custom Repository eintragen, installieren und Home Assistant neu starten.
+- **Rollback zum Original:** Diesen Fork in HACS/Marketplace entfernen (oder `custom_components/entity_watchguard` löschen), `LuckyTriple7/ha-entity-watchguard` wieder installieren und Home Assistant neu starten. Wenn Fork-spezifische Optionen wie Gesundheitsgruppen angelegt wurden, diese vorher entfernen oder das Backup von vor dem Wechsel einspielen, damit keine ungenutzten Optionsfelder zurückbleiben.
 
 ## Konfiguration
 
@@ -153,6 +169,27 @@ Jede Gruppe bekommt einen Sensor (`healthy` / `degraded` / `failed` / `starting`
 | Stabilzeit bis zur Wiederfreigabe | 600 s | Nach Erholung oder Alarm müssen die Gruppen so lange unter der Schwelle bleiben, bevor ein neuer Vorfall beginnen kann. Erneutes Ausfallen in dieser Zeit setzt den alten Vorfall fort |
 | Zusätzliche Prüfzeiten | – | `HH:MM` Ortszeit, z. B. `05:30` kurz vor einem Heizplan |
 | Verbindungssensor | – | Ein Binärsensor (z. B. die WAN-Verbindung des Routers). Solange er aus ist oder kürzer als die Stabilzeit (300 s) an, warten automatische Neuladevorgänge (Gruppen und Stufe 2), **ohne Versuche zu verbrauchen**. Bereich *Cloud* (Standard) hält nur Integrationen zurück, die nicht `local_*` sind; *Alle* hält jede Integration zurück. *Maximale Neuladevorgänge pro Prüfung* begrenzt die Warteschlange nach dem Wiederverbinden |
+
+### Sichere Migration und Nur-melden-Beispiel
+
+Für dieselbe Integration dürfen nie zwei Reparatur-Schleifen parallel laufen (etwa eine bestehende Reload-Automation und die Watchguard-Gruppenwiederherstellung). Gesundheitsgruppen deshalb schrittweise einführen:
+
+1. **Isoliert testen:** Gruppenregeln und Neustartverhalten zuerst auf einer getrennten Testinstanz prüfen.
+2. **Im Modus „Nur melden“ starten:** Die Gruppe im Modus **Nur melden** anlegen und bestehende Automationen unverändert lassen. Prüfen, ob der Gruppensensor echte Ausfälle ohne Fehlalarme erkennt.
+3. **Sensorstatus und Attribute prüfen:** Den Gruppensensor (z. B. `sensor.entity_watchguard_room_climate`: `healthy` / `degraded` / `failed`), `affected`, `selected`, `reason`, `failing` und `blocked` (`report_only` bei Ausfall im Melde-Modus) im Normalbetrieb und bei echten Ausfällen beobachten.
+4. **Sauber umschalten:** Erst wenn die Erkennung zuverlässig passt, eine eventuell vorhandene Reload-Automation für denselben Integrationseintrag abschalten, Hub-Schutz und optionalen Verbindungssensor prüfen und die Gruppe auf **Melden und wiederherstellen** stellen.
+5. **Rollback offenhalten:** Zurückstellen auf **Nur melden** stoppt automatische Gruppen-Reloads sofort, ohne den Gruppensensor zu entfernen.
+
+**Beispiel (Beobachtung eines Hubs mit mehreren Sensoren im Modus „Nur melden“):**
+
+| Einstellung | Beispielwert | Zweck |
+|---|---|---|
+| Gruppen-ID | `room_climate` | Stabile ID für den Gruppensensor (standardmäßig `sensor.entity_watchguard_room_climate`) |
+| Integrationseintrag | *(Ziel-Hub-Eintrag wählen)* | Eintrag, dessen Sensoren beobachtet werden |
+| Mitglieder | 4 Temperatursensoren dieses Hubs | Nur relevante Messwerte, keine Nebensensoren |
+| Schwelle | `2` (Anzahl) | Gruppe wird `failed`, sobald mindestens 2 Sensoren ausfallen |
+| Modus | `Nur melden` | Reine Beobachtung ohne automatisches Neuladen |
+| Ausfallarten | `unavailable` (immer an), `unknown`, veraltete Werte (`1800` s), Grenzen `-30` bis `60` | Erkennt fehlende, veraltete und unplausible Werte, ohne in den Hub einzugreifen |
 
 ## Benachrichtigungen
 
@@ -273,7 +310,7 @@ pytest                   # Integrationstests
 node tests/card/smoke.js # Karte
 ```
 
-Beide laufen bei jedem Push in der CI, zusammen mit hassfest und der HACS-Prüfung.
+Beide laufen in der CI bei Pull Requests und bei Bedarf (`workflow_dispatch`), zusammen mit hassfest und der HACS-Prüfung.
 
 ## Hinweise
 
