@@ -9,13 +9,13 @@ body:
 
         If something is broken, please [report a bug instead][bug].
 
-        [bug]: https://github.com/LuckyTriple7/ha-entity-watchguard/issues/new?template=bug_report.yml
+        [bug]: https://github.com/m00sfett/ha-entity-watchguard/issues/new?template=bug_report.yml
   - type: checkboxes
     id: checklist
     attributes:
       label: Checklist
       options:
-        - label: I searched the [existing issues](https://github.com/LuckyTriple7/ha-entity-watchguard/issues?q=is%3Aissue) and this has not been requested yet.
+        - label: I searched the [existing issues](https://github.com/m00sfett/ha-entity-watchguard/issues?q=is%3Aissue) and this has not been requested yet.
           required: true
         - label: This is a request for Entity Watchguard, not for Home Assistant Core or for the integration that owns the unavailable entities.
           required: true

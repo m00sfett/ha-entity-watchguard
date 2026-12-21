@@ -13,13 +13,13 @@ body:
         sensor. `warming_up` means the startup grace period is still running — press the
         **Check now** button to end it immediately.
 
-        [fr]: https://github.com/LuckyTriple7/ha-entity-watchguard/issues/new?template=feature_request.yml
+        [fr]: https://github.com/m00sfett/ha-entity-watchguard/issues/new?template=feature_request.yml
   - type: checkboxes
     id: checklist
     attributes:
       label: Checklist
       options:
-        - label: I searched the [existing issues](https://github.com/LuckyTriple7/ha-entity-watchguard/issues?q=is%3Aissue) and this problem has not been reported yet.
+        - label: I searched the [existing issues](https://github.com/m00sfett/ha-entity-watchguard/issues?q=is%3Aissue) and this problem has not been reported yet.
           required: true
         - label: I am running the latest released version of this integration.
           required: true
